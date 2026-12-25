@@ -1,0 +1,49 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets and local settings
+.env
+.env.*
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Local AI assistant data
+.claude/
+.claude.json
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.local.md
+.cursor/
+.aider*
+*.jsonl
+transcripts/
+conversations/
+
+# Logs, temporary files and checkpoints
+*.log
+*.tmp
+*.bak
+tmp/
+checkpoints/
+.ipynb_checkpoints/
+
+# Original research model and results: not part of the application
+*.joblib
+*.pkl
+solvanta_*_best.csv
+solvanta_*_all.csv
+solvanta_*_report.pdf
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

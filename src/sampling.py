@@ -1,0 +1,56 @@
+"""Scrambled Sobol sampling of the 12 inputs, in training units."""
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from scipy.stats import qmc
+
+from .parameters import PARAMETERS
+
+METHOD = "Scrambled Sobol"
+MIN_CANDIDATES, DEFAULT_CANDIDATES = 1_000, 10_000
+
+
+@dataclass(frozen=True)
+class Sample:
+    table: pd.DataFrame         # one row per candidate, columns in the order of PARAMETERS
+    requested: int
+    duplicates_replaced: int
+
+
+def sobol_candidates(ranges, count, seed):
+    """ranges: {input: (min, max)} in training units. Returns exactly 'count' different candidates.
+
+    A scrambled Sobol sequence can be stopped anywhere: the first N points are always the same for the same seed, and every power of two
+    inside them is a complete balanced set. So the count is never rounded. Inputs that the model learned on a log10 scale are also
+    sampled evenly on that scale, as in the training data. An input with minimum = maximum stays fixed.
+    """
+    if all(lo == hi for lo, hi in (ranges[p.key] for p in PARAMETERS)):
+        raise ValueError("All 12 inputs are fixed, so there is only one combination. Give at least one input a range.")
+    engine = qmc.Sobol(d=len(PARAMETERS), scramble=True, rng=np.random.default_rng(seed))
+    table, drawn = None, 0
+    for _ in range(8):                                          # more than one round only if rounding made two candidates equal
+        need = count - (0 if table is None else len(table))
+        new = _scale(_next_points(engine, need), ranges)
+        drawn += need
+        table = (new if table is None else pd.concat([table, new], ignore_index=True)).drop_duplicates(ignore_index=True)
+        if len(table) == count:
+            return Sample(table, count, drawn - count)
+    raise ValueError(f"The selected ranges are so narrow that only {len(table):,} different candidates exist. Widen a range or ask for fewer.")
+
+
+def _next_points(engine, n):
+    """The next n points of the sequence. SciPy only warns when n is not a power of two; see sobol_candidates."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="The balance properties", category=UserWarning)
+        return engine.random(n)
+
+
+def _scale(unit, ranges):
+    columns = {}
+    for j, p in enumerate(PARAMETERS):
+        lo, hi = ranges[p.key]
+        v = 10 ** (np.log10(lo) + unit[:, j] * (np.log10(hi) - np.log10(lo))) if p.log else lo + unit[:, j] * (hi - lo)
+        columns[p.key] = np.clip(v, lo, hi)
+    return pd.DataFrame(columns)

@@ -1,0 +1,29 @@
+[server]
+enableStaticServing = true
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#0B6E60"
+backgroundColor = "#FBF9F3"
+secondaryBackgroundColor = "#F3F0E7"
+textColor = "#12233D"
+borderColor = "#D9D3C5"
+baseRadius = "6px"
+showWidgetBorder = true
+headingFont = "'STIX Two Text', Georgia, serif"
+
+[[theme.fontFaces]]
+family = "STIX Two Text"
+url = "app/static/fonts/STIXTwoText-Medium.woff2"
+weight = 500
+
+[[theme.fontFaces]]
+family = "STIX Two Text"
+url = "app/static/fonts/STIXTwoText-Bold.woff2"
+weight = 700

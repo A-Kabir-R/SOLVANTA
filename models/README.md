@@ -1,0 +1,17 @@
+# The trained model
+
+`gaussian_process.npz` contains the final Gaussian Process of the research project: **four separately trained estimators**, one each for Voc, Jsc, FF and PCE, and their shared preprocessing.
+
+| | |
+|---|---|
+| Training data | 2,041 SCAPS-1D simulations (Group B) of CdSe(x)Te(1-x) / ZnO / FTO cells |
+| Kernel | Matérn, one length scale per input; nu = 2.5 for Voc, Jsc and PCE, nu = 1.5 for FF |
+| Preprocessing | log10 of six inputs, then zero mean and unit variance |
+| Source file | `Gaussian_Process.joblib`, 66 MB, MD5 `4732089787e8022349acc8e35ab8a541` |
+
+The source file mostly holds matrices that are only needed during training. `tools/export_model.py` copies the numbers that a prediction needs: the scaled training inputs, the weights and the kernel settings. Nothing was trained again. On all 3,376 simulations of the research dataset the two versions differ by less than 1e-9.
+
+Two consequences of this format:
+
+- It is a plain number file. Loading it cannot run code, and it does not depend on a scikit-learn version.
+- A Gaussian Process always contains its training inputs. Anyone who has this file can recover the inputs of the 2,041 training simulations and close estimates of their outputs. The original file has the same property.
