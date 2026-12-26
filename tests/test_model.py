@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from src.model_loader import load_model
-from src.parameters import BY_KEY, OUTPUTS, REBUILT
+from src.parameters import OUTPUTS, REBUILT, band_gap
 
 REFERENCE = pd.read_csv(Path(__file__).parent / "reference_predictions.csv")
 OUT = [o.key for o in OUTPUTS]
@@ -26,9 +26,16 @@ def test_same_predictions_as_the_original_research_model(model):
 
 def test_column_order_does_not_matter_and_missing_columns_do(model):
     a = model.predict(REFERENCE)
-    assert a.equals(model.predict(REFERENCE[sorted(BY_KEY)]))
+    assert a.equals(model.predict(REFERENCE[sorted(model.inputs)]))
     with pytest.raises(ValueError, match="NA_cm3"):
         model.predict(REFERENCE.drop(columns="NA_cm3"))
+
+
+def test_the_band_gap_is_converted_for_the_model(model):
+    entered = REFERENCE.assign(Eg_eV=band_gap(REFERENCE.Se_x) + REFERENCE.dEg_total_eV).drop(columns="dEg_total_eV")
+    assert np.allclose(model.predict(entered), model.predict(REFERENCE), rtol=0, atol=1e-9)
+    with pytest.raises(ValueError, match="Eg_eV"):
+        model.predict(entered.drop(columns="Eg_eV"))
 
 
 def test_blocks_give_the_same_result_as_single_rows(model):

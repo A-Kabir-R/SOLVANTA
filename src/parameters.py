@@ -1,6 +1,7 @@
-"""The 12 model inputs and the four outputs: names, units, trained ranges and physical limits.
+"""The 12 inputs and the four outputs: names, units, trained ranges and physical limits.
 
 Ranges are the sampling ranges of the 2,041 training simulations (Group B, parameter_table.csv of the research project).
+The researcher enters the band gap. The model learned it relative to the gap of the composition; src/prediction.py converts it.
 """
 from dataclasses import dataclass
 
@@ -9,7 +10,7 @@ from .unit_conversion import convert, options
 
 @dataclass(frozen=True)
 class Parameter:
-    key: str            # column name used by the trained model
+    key: str            # column name used by the trained model (except the band gap, see MODEL_GAP)
     name: str
     symbol: str
     quantity: str       # which units are allowed
@@ -44,14 +45,19 @@ class Output:
     error_unit: str
 
 
+GAP = "Eg_eV"               # band gap, as entered and exported
+MODEL_GAP = "dEg_total_eV"  # the same quantity as the trained model reads it: band gap minus band_gap(Se_x)
+GAP_MARGIN = 0.06           # eV; in the training simulations the gap was at most this far from band_gap(Se_x)
+
 TINY = 1e-300               # "greater than zero" for quantities that are used as a logarithm
 MATERIAL, TRANSPORT, INTERFACE, CELL = "Absorber material", "Carrier transport", "Junction and contact", "Optics and circuit"
 
 PARAMETERS = (
     Parameter("Se_x", "Selenium content", "x", "fraction", "fraction", 0.09, 0.36, False, 0, 1, MATERIAL,
               "x in CdSeₓTe₁₋ₓ, the selenium share of Se + Te. The percentage is 100·x, not the atomic percentage of the whole compound."),
-    Parameter("dEg_total_eV", "Band-gap shift", "ΔEg", "energy", "eV", -0.06, 0.06, False, -0.5, 0.5, MATERIAL,
-              "Difference from the band gap calculated from the composition (bowing 0.64 eV). Zero means the gap follows the composition."),
+    Parameter(GAP, "Band gap", "Eg", "energy", "eV", 1.34, 1.51, False, 0.9, 2.2, MATERIAL,
+              "Optical band gap of the CdSeTe layer, for example from a Tauc plot. The model was trained with gaps up to 0.06 eV above or below "
+              "the value calculated from the selenium content, so each candidate gets a gap that fits its composition."),
     Parameter("Thickness_um", "Absorber thickness", "d", "length", "µm", 0.18, 3.3, True, TINY, 100, MATERIAL,
               "Thickness of the CdSeTe layer."),
     Parameter("Lifetime_ns", "Carrier lifetime", "τ", "time", "ns", 0.03, 50, True, TINY, 1e6, TRANSPORT,
@@ -87,6 +93,6 @@ REBUILT = "PCE_from_Voc_Jsc_FF_pct"
 FIXED_CONDITIONS = ("50 nm ZnO", "500 nm FTO", "300 K", "AM1.5G, 100 mW/cm²", "shunt resistance 2,000 Ω·cm²", "band-gap bowing 0.64 eV")
 
 
-def band_gap(se_x, shift):
-    """Band gap in eV from the composition and the gap shift, as used for the training simulations."""
-    return 1.481 * (1 - se_x) + 1.67 * se_x - 0.64 * se_x * (1 - se_x) + shift
+def band_gap(se_x):
+    """Band gap in eV calculated from the composition, as in the training simulations."""
+    return 1.481 * (1 - se_x) + 1.67 * se_x - 0.64 * se_x * (1 - se_x)

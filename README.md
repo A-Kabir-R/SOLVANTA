@@ -37,10 +37,10 @@ More pictures: [objectives](docs/screenshots/objectives.png), [comparison and tr
 
 ## Inputs
 
-| Input | Name in the model | Unit in the model | Trained range | Other units |
+| Input | Name in the files | Unit in the model | Trained range | Other units |
 |---|---|---|---|---|
 | Selenium content x | `Se_x` | fraction | 0.09 to 0.36 | % |
-| Band-gap shift | `dEg_total_eV` | eV | -0.06 to 0.06 | meV |
+| Band gap | `Eg_eV` | eV | 1.34 to 1.51, depending on x | meV |
 | Absorber thickness | `Thickness_um` | µm | 0.18 to 3.3 | nm, mm |
 | Carrier lifetime | `Lifetime_ns` | ns | 0.03 to 50 | ps, µs, ms, s |
 | Acceptor doping | `NA_cm3` | cm⁻³ | 10¹⁴ to 3 × 10¹⁶ | m⁻³ |
@@ -51,6 +51,8 @@ More pictures: [objectives](docs/screenshots/objectives.png), [comparison and tr
 | Back-contact barrier | `Back_barrier_eV` | eV | -0.1 to 0.4 | meV |
 | Front transmission | `T_front` | fraction | 0.80 to 0.95 | % |
 | Series resistance | `Rs_ohmcm2` | Ω·cm² | 0.1 to 5 | mΩ·cm² |
+
+**Band gap and composition belong together.** The composition alone gives Eg(x) = 1.481 (1 - x) + 1.67 x - 0.64 x (1 - x) eV, and the training simulations used gaps up to 0.06 eV above or below that value. So each candidate gets a gap that lies in your range and fits its selenium content: 1.35 to 1.47 eV for x = 0.24, for example. If your gap does not fit your selenium content, the application warns you and treats those candidates as outside the trained range. The model file stores this input as the distance from Eg(x) (`dEg_total_eV`); `src/prediction.py` converts it.
 
 The model's own order is different (`Thickness_um` first) and is applied inside `src/prediction.py`. Constant in all training simulations: 50 nm ZnO, 500 nm FTO, 300 K, AM1.5G, shunt resistance 2,000 Ω·cm², band-gap bowing 0.64 eV. Temperature is therefore not an input.
 

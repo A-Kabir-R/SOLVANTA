@@ -2,8 +2,8 @@
 import streamlit as st
 
 from src.formatting import number, with_unit
-from src.parameters import PARAMETERS
-from src.validation import beyond_training, check_range
+from src.parameters import BY_KEY, GAP, PARAMETERS
+from src.validation import beyond_training, check_range, gap_against_composition, trained_gaps
 
 
 def default_form():
@@ -31,16 +31,28 @@ def _reset():
             st.session_state.pop(f"{part}_{p.key}", None)
 
 
+def _limits(p):
+    """The entered range in training units."""
+    entry = st.session_state.form[p.key]
+    return tuple(None if entry[e] is None else p.to_model(entry[e], entry["unit"]) for e in ("min", "max"))
+
+
 def _status(p, entry):
     """Text beside the inputs: an error, a warning or the trained range. Returns (html, has_error)."""
     unit = entry["unit"]
     trained = f"{number(p.from_model(p.low, unit))} to {with_unit(p.from_model(p.high, unit), unit)}"
     model_unit = f" Model unit: {p.unit}." if unit != p.unit else ""
-    lo, hi = (None if entry[e] is None else p.to_model(entry[e], unit) for e in ("min", "max"))
+    lo, hi = _limits(p)
     error = check_range(p.key, lo, hi)
     if error:
         return f'<p class="status bad" role="alert"><b>{error}</b> Trained range: {trained}.</p>', True
     warning = beyond_training(p.key, lo, hi)
+    selenium = _limits(BY_KEY["Se_x"])
+    if p.key == GAP and not check_range("Se_x", *selenium):         # the trained gaps depend on the composition
+        warning = warning or gap_against_composition(selenium, (lo, hi))
+        own = [f"{g:.2f}" for g in trained_gaps(*selenium)]
+        if own != [f"{p.low:.2f}", f"{p.high:.2f}"]:
+            trained += " overall, " + " to ".join(number(p.from_model(float(g), unit)) for g in own) + f" {unit} for your selenium content"
     if warning:
         return f'<p class="status warn">{warning} Trained range: {trained}.{model_unit}</p>', False
     fixed = " Fixed value." if lo == hi else ""

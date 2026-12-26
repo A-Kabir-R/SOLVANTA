@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import qmc
 
-from .parameters import PARAMETERS
+from .parameters import BY_KEY, GAP, GAP_MARGIN, PARAMETERS, band_gap
 
 METHOD = "Scrambled Sobol"
 MIN_CANDIDATES, DEFAULT_CANDIDATES = 1_000, 10_000
@@ -47,10 +47,23 @@ def _next_points(engine, n):
         return engine.random(n)
 
 
+def gap_limits(se_x, low, high):
+    """Band gaps to sample for each selenium content: the entered range, limited to GAP_MARGIN around the gap of the composition.
+
+    The entered limit is kept where the researcher goes beyond the trained range on purpose, and where nothing would be left.
+    Those candidates then count as outside the trained ranges."""
+    p, middle = BY_KEY[GAP], band_gap(se_x)
+    lo = np.maximum(low, middle - GAP_MARGIN) if low >= p.low else np.full_like(middle, low)
+    hi = np.minimum(high, middle + GAP_MARGIN) if high <= p.high else np.full_like(middle, high)
+    return np.where(lo <= hi, lo, low), np.where(lo <= hi, hi, high)
+
+
 def _scale(unit, ranges):
     columns = {}
     for j, p in enumerate(PARAMETERS):
         lo, hi = ranges[p.key]
+        if p.key == GAP:
+            lo, hi = gap_limits(columns["Se_x"], lo, hi)
         v = 10 ** (np.log10(lo) + unit[:, j] * (np.log10(hi) - np.log10(lo))) if p.log else lo + unit[:, j] * (hi - lo)
         columns[p.key] = np.clip(v, lo, hi)
     return pd.DataFrame(columns)

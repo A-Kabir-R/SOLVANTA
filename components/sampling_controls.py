@@ -59,7 +59,8 @@ def sampling_controls():
         seed.number_input("Random seed", step=1, format="%d", key="seed_number", on_change=_set_seed)
         new.button("New seed", on_click=_new_seed, width="stretch")
         note.caption("Scrambled Sobol sampling. The same seed, count and ranges always give the same candidates. "
-                     "Thickness, lifetime, doping, both mobility inputs and interface recombination are sampled evenly on a logarithmic scale.")
+                     "Thickness, lifetime, doping, both mobility inputs and interface recombination are sampled evenly on a logarithmic scale. "
+                     "The band gap of each candidate fits its selenium content.")
         value = st.session_state.seed
         if value is None or not 0 <= value < 2**32:
             st.error("The random seed must be a whole number from 0 to 4,294,967,295.")

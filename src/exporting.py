@@ -8,9 +8,10 @@ import pandas as pd
 
 from .formatting import number, output, output_with_unit, with_unit
 from .optimisation import COMMON_WITHIN
-from .parameters import BY_KEY, FIXED_CONDITIONS, OUTPUT_BY_KEY, OUTPUTS, PARAMETERS, REBUILT
+from .parameters import BY_KEY, FIXED_CONDITIONS, GAP_MARGIN, OUTPUT_BY_KEY, OUTPUTS, PARAMETERS, REBUILT
 from .sampling import METHOD
 
+GAP_NOTE = f"Within the trained range, the band gap of each candidate is at most {GAP_MARGIN:g} eV from the value calculated from its selenium content, as in the training data."
 FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 NOTE = "Machine-learning predictions of simulated (SCAPS-1D) cells. Not measurements, not new SCAPS simulations, not fabricated cells."
 
@@ -49,7 +50,8 @@ def _table(run, rows=None):
 def _csv(run, table):
     head = ["SOLVANTA optimisation results", NOTE] + [f"{k}: {v}" for k, v in summary_rows(run)]
     head += [f"Range of {p.key}: {lo:.10g} to {hi:.10g} {unit}" for p in PARAMETERS for lo, hi, unit in [run.settings.entered[p.key]]]
-    head += ["Columns named like Thickness_um hold the model's own units. Columns with a unit in square brackets hold the unit selected in the application.",
+    head += [GAP_NOTE,
+             "Columns named like Thickness_um hold the model's own units. Columns with a unit in square brackets hold the unit selected in the application.",
              "Read this file in Python with pandas.read_csv(file, comment='#')"]
     text = "".join(f"# {line}\n" for line in head) + table.to_csv(index=False, float_format="%.8g", lineterminator="\n")
     return text.encode("utf-8-sig")         # the marker lets Excel show µ, Ω and · correctly
@@ -131,6 +133,7 @@ def caveats(run):
     notes = [NOTE,
              f"Average error against SCAPS inside the trained ranges: {err}. Smaller differences between configurations mean little.",
              "PCE is predicted directly. PCE from Voc × Jsc × FF is shown beside it as a check and never replaces it.",
+             GAP_NOTE,
              f"Kept constant in all training simulations: {', '.join(FIXED_CONDITIONS)}.",
              "Agreement with SCAPS is not experimental validation. Check promising configurations with a SCAPS simulation before fabrication."]
     warned = run.settings.warnings()
@@ -199,7 +202,7 @@ def pdf_report(run):
     pairs = [list(facts[i]) + (list(facts[i + half]) if i + half < len(facts) else ["", ""]) for i in range(half)]
     story.append(KeepTogether([P("Run summary", head), table(pairs, [52 * mm, 58 * mm, 45 * mm, 100 * mm], header=False, bold=(0, 2))]))
     warned = run.settings.warnings()
-    rows = [["Input", "Selected minimum", "Selected maximum", "Trained range", "Name and unit in the model", "Status"]]
+    rows = [["Input", "Selected minimum", "Selected maximum", "Trained range", "Column in the CSV files", "Status"]]
     for p in PARAMETERS:
         lo, hi, unit = run.settings.entered[p.key]
         rows.append([p.name, with_unit(lo, unit), with_unit(hi, unit), f"{number(p.from_model(p.low, unit))} to {with_unit(p.from_model(p.high, unit), unit)}",

@@ -40,6 +40,20 @@ def test_invalid_range_blocks_the_next_step(app):
     assert widget(app.button, "evaluate").disabled and any("Carrier lifetime" in e.value for e in app.error)
 
 
+def test_band_gap_is_entered_and_checked_against_the_composition(app):
+    assert (widget(app.number_input, "min_Eg_eV").value, widget(app.number_input, "max_Eg_eV").value) == (1.34, 1.51)
+    page = lambda: " ".join(str(getattr(e, "body", "")) for e in app.main)
+    assert "shift" not in page().lower() and "for your selenium content" not in page()
+    for key in ("min_Se_x", "max_Se_x"):
+        widget(app.number_input, key).set_value(0.24).run()
+    assert "1.35 to 1.47 eV for your selenium content" in page()
+    for key in ("max_Eg_eV", "min_Eg_eV"):
+        widget(app.number_input, key).set_value(1.5).run()
+    assert "more than 0.06 eV away" in page() and not widget(app.button, "continue").disabled
+    click(app, "continue")
+    assert any("Extrapolation risk" in w.value for w in app.warning) and not app.exception
+
+
 def test_count_controls_stay_together(app):
     click(app, "continue")
     number, slider = widget(app.number_input, "count_number"), widget(app.slider, "count_slider")

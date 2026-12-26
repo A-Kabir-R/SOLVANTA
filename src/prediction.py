@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
 
-from .parameters import REBUILT
+from .parameters import GAP, MODEL_GAP, REBUILT, band_gap
 
 CHUNK = 128                                     # rows per step; small blocks stay in the processor cache and are the fastest
 LOWEST, HIGHEST = 0.0, {"FF_pct": 100.0}        # limits applied by the research model
@@ -40,8 +40,12 @@ class FourOutputModel:
         self.input_mean, self.input_scale, self.source_md5 = input_mean, input_scale, source_md5
 
     def preprocess(self, X):
-        """Columns in the model's order, log10 for six of them, then zero mean and unit variance as fitted in training."""
-        missing = [k for k in self.inputs if k not in X]
+        """Columns in the model's order, log10 for six of them, then zero mean and unit variance as fitted in training.
+
+        The band gap is converted to the form that the model learned: its distance from the gap of the composition."""
+        if GAP in X and "Se_x" in X:
+            X = X.assign(**{MODEL_GAP: X[GAP] - band_gap(X.Se_x)})
+        missing = [GAP if k == MODEL_GAP else k for k in self.inputs if k not in X]
         if missing:
             raise ValueError(f"missing inputs: {', '.join(missing)}")
         Z = X[self.inputs].to_numpy(float, copy=True)
@@ -51,7 +55,7 @@ class FourOutputModel:
         return (Z - self.input_mean) / self.input_scale
 
     def predict(self, X, progress=None):
-        """X: table with the 12 inputs in training units. Returns the four outputs and PCE recalculated from Voc x Jsc x FF.
+        """X: table with the 12 inputs in training units, named as in PARAMETERS. Returns the four outputs and PCE recalculated from Voc x Jsc x FF.
 
         Rows are predicted in small blocks on a few threads. progress(done, total) is called now and then."""
         Z = self.preprocess(X)

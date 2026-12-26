@@ -21,6 +21,7 @@ def test_all_predictions_file(run, model):
     assert len(table) == 2_000 and {p.key for p in PARAMETERS} <= set(table)
     assert np.allclose(table["Absorber thickness [nm]"], table.Thickness_um * 1000) and np.allclose(table["Selenium content [%]"], table.Se_x * 100)
     assert np.allclose(table["Acceptor doping [m⁻³]"], table.NA_cm3 * 1e6) and "Series resistance [Ω·cm²]" not in table
+    assert table.Eg_eV.between(1.34, 1.51).all() and "Range of Eg_eV: 1.34 to 1.51 eV" in text and "dEg" not in text and "shift" not in text.lower()
     again = model.predict(table)                        # the file alone is enough to repeat the predictions
     for o in OUTPUTS:
         assert np.allclose(table[f"Predicted_{o.key}"], run.outputs[o.key], rtol=1e-6) and np.allclose(again[o.key], table[f"Predicted_{o.key}"], atol=1e-4)
@@ -44,8 +45,9 @@ def test_pdf_agrees_with_the_run(run):
     pages = PdfReader(io.BytesIO(exporting.pdf_report(run))).pages
     text = " ".join(" ".join(p.extract_text() for p in pages).split())
     best = run.outputs.PCE_pct[run.eligible].max()
-    for piece in ("SOLVANTA", f"{best:.2f}", "2,000", "Scrambled Sobol", "200 nm", "3,000 nm", "Not measurements", "PCE from Voc × Jsc × FF", "Trained range"):
+    for piece in ("SOLVANTA", f"{best:.2f}", "2,000", "Scrambled Sobol", "200 nm", "3,000 nm", "Not measurements", "PCE from Voc × Jsc × FF", "Trained range", "Band gap", "1.51 eV"):
         assert piece in text, piece
+    assert "dEg" not in text and "shift" not in text.lower()
 
 
 def test_reports_for_other_kinds_of_runs(model):

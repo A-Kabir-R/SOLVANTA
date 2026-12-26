@@ -21,14 +21,15 @@ def write_reference(model, inputs, rows=300):
     """Predictions of the original model for random inputs, a third of them outside the trained ranges. The tests compare with these."""
     import pandas as pd
     sys.path.insert(0, str(OUT.parent))
-    from src.parameters import BY_KEY
+    from src.parameters import BY_KEY, GAP_MARGIN, MODEL_GAP
     rng, table = np.random.default_rng(1), {}
     for k in inputs:
-        p, u = BY_KEY[k], rng.uniform(0, 1, rows)
-        lo, hi = (np.log10([p.low, p.high]) if p.log else (p.low, p.high))
+        u = rng.uniform(0, 1, rows)
+        low, high, log = (-GAP_MARGIN, GAP_MARGIN, False) if k == MODEL_GAP else (BY_KEY[k].low, BY_KEY[k].high, BY_KEY[k].log)
+        lo, hi = np.log10([low, high]) if log else (low, high)
         u[: rows // 3] = u[: rows // 3] * 1.1 - 0.05
         v = lo + u * (hi - lo)
-        table[k] = 10 ** v if p.log else v
+        table[k] = 10 ** v if log else v
     X = pd.DataFrame(table)
     X[list(model.outputs_)] = model.predict(X[inputs])
     X.to_csv(OUT.parent / "tests" / "reference_predictions.csv", index=False, float_format="%.17g", lineterminator="\n")

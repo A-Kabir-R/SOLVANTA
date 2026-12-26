@@ -2,10 +2,10 @@ import numpy as np
 import pytest
 from conftest import settings
 
-from src.parameters import BY_KEY, PARAMETERS
+from src.parameters import BY_KEY, GAP, GAP_MARGIN, PARAMETERS, band_gap
 from src.pipeline import SettingsError, run_optimisation
 from src.sampling import sobol_candidates
-from src.validation import beyond_training, check_range, inside_training
+from src.validation import beyond_training, check_range, gap_against_composition, inside_training, trained_gaps
 
 FULL = {p.key: (p.low, p.high) for p in PARAMETERS}
 
@@ -32,7 +32,29 @@ def test_even_coverage_on_the_learned_scale():
     t = sobol_candidates(FULL, 4_096, 3).table
     for p in PARAMETERS:
         v, lo, hi = (np.log10(q) if p.log else q for q in (t[p.key], p.low, p.high))
+        if p.key == GAP:                    # sampled evenly around the gap of the composition
+            v, lo, hi = t[GAP] - band_gap(t.Se_x), -GAP_MARGIN, GAP_MARGIN
         assert np.histogram((v - lo) / (hi - lo), 8, (0, 1))[0] == pytest.approx(512, abs=1)
+
+
+def test_band_gap_fits_the_composition():
+    t = sobol_candidates(FULL | {GAP: (1.42, 1.45)}, 2_000, 1).table
+    assert t[GAP].between(1.42, 1.45).all() and inside_training(t).all()
+    fixed = sobol_candidates(FULL | {"Se_x": (0.237, 0.237), GAP: (1.42, 1.42)}, 1_000, 1).table
+    assert (fixed[GAP] == 1.42).all() and inside_training(fixed).all()
+    assert np.allclose(band_gap(np.array([0.237, 0.167, 0.195])), [1.410, 1.424, 1.417], atol=6e-4)      # the three films of the research project
+
+
+def test_band_gap_that_does_not_fit_is_kept_and_marked():
+    assert gap_against_composition((0.09, 0.36), (1.34, 1.51)) is None and gap_against_composition((0.24, 0.24), (1.35, 1.36)) is None
+    assert "part of your selenium range" in gap_against_composition((0.09, 0.36), (1.48, 1.48))
+    assert "your selenium content" in gap_against_composition((0.3, 0.36), (1.50, 1.51))
+    t = sobol_candidates(FULL | {GAP: (1.48, 1.48)}, 2_000, 1).table
+    fits = (1.48 - band_gap(t.Se_x)).abs() <= GAP_MARGIN
+    assert (t[GAP] == 1.48).all() and 0 < fits.sum() < 2_000 and (inside_training(t) == fits).all()
+    wide = sobol_candidates(FULL | {GAP: (1.2, 1.7)}, 2_000, 1).table                                     # beyond on purpose: the whole range is used
+    assert wide[GAP].min() < 1.21 and wide[GAP].max() > 1.69 and not inside_training(wide).all()
+    assert trained_gaps(0.09, 0.36) == pytest.approx((1.3416, 1.5056), abs=1e-4)
 
 
 def test_fixed_inputs():
@@ -52,7 +74,7 @@ def test_duplicates_are_replaced_or_reported():
 
 @pytest.mark.parametrize("key, lo, hi, text", [
     ("Thickness_um", 0, 1, "greater than zero"), ("Thickness_um", 2, 1, "larger than the maximum"), ("Se_x", -0.1, 0.2, "below the physical"),
-    ("Se_x", 0.1, 1.2, "above the physical"), ("T_front", 0.8, 1.1, "above the physical"), ("Lifetime_ns", None, 1, "Enter both"),
+    (GAP, 0.05, 1.4, "below the physical"), (GAP, 1.4, 14, "above the physical"), ("Se_x", 0.1, 1.2, "above the physical"), ("T_front", 0.8, 1.1, "above the physical"), ("Lifetime_ns", None, 1, "Enter both"),
     ("S_interface_cms", 1e2, 1e8, "above the physical"), ("NA_cm3", float("nan"), 1e15, "ordinary numbers")])
 def test_impossible_ranges(key, lo, hi, text):
     assert text in check_range(key, lo, hi)
@@ -78,6 +100,8 @@ def test_candidates_outside_the_trained_ranges_need_permission(model):
     assert open_.eligible.sum() == open_.plausible.sum() > strict.eligible.sum()
     outside_only = run_optimisation(settings(count=1_000, NA_cm3=(5e16, 1e17, "cm⁻³")), model)
     assert outside_only.optimum is None and outside_only.recommended() == []
+    gap = run_optimisation(settings(count=1_000, Eg_eV=(1480.0, 1480.0, "meV")), model)
+    assert list(gap.settings.warnings()) == [GAP] and 0 < gap.inside.sum() < 1_000 and all(gap.inside[r] for _, r in gap.recommended())
 
 
 def test_labels_match_the_model():

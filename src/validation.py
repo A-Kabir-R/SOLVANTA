@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from .parameters import BY_KEY, OUTPUTS, PARAMETERS, REBUILT, band_gap
+from .parameters import BY_KEY, GAP, GAP_MARGIN, OUTPUTS, PARAMETERS, REBUILT, TINY, band_gap
 
 TOLERANCE = 1e-9            # relative; absorbs rounding from unit conversion only
 MAX_PCE_GAP = 1.5           # points between direct and recalculated PCE; the largest gap in the research tests was 1.52
@@ -35,7 +35,7 @@ def check_range(key, low, high):
     if low > high:
         return "The minimum is larger than the maximum."
     if low < p.floor:
-        return "The value must be greater than zero." if p.floor > 0 else "The minimum is below the physical limit."
+        return "The value must be greater than zero." if p.floor == TINY else "The minimum is below the physical limit."
     if high > p.ceiling * (1 + TOLERANCE):
         return "The maximum is above the physical limit."
     return None
@@ -53,18 +53,34 @@ def beyond_training(key, low, high):
     return "Beyond the trained range. The model was never tested here."
 
 
+def trained_gaps(se_low, se_high):
+    """Lowest and highest band gap (eV) in the training data for a range of selenium content."""
+    middle = band_gap(np.linspace(se_low, se_high, 1001))
+    return middle.min() - GAP_MARGIN, middle.max() + GAP_MARGIN
+
+
+def gap_against_composition(se, gap):
+    """Warning text if some selenium contents have no trained band gap inside the entered range, else None. Both are (low, high)."""
+    middle = band_gap(np.linspace(*se, 1001))
+    fits = (gap[0] <= middle + GAP_MARGIN + TOLERANCE) & (gap[1] >= middle - GAP_MARGIN - TOLERANCE)
+    if fits.all():
+        return None
+    where = "part of your selenium range" if fits.any() else "your selenium content"
+    return f"For {where}, this band gap is more than {GAP_MARGIN:g} eV away from the value calculated from the composition. The model was never tested there."
+
+
 def inside_training(X):
-    """True for each row whose 12 inputs all lie inside the trained ranges."""
+    """True for each row whose 12 inputs all lie inside the trained ranges and whose band gap fits the composition."""
     ok = np.ones(len(X), bool)
     for p in PARAMETERS:
         v = X[p.key].to_numpy()
         ok &= (v >= p.low - _slack(p)) & (v <= p.high + _slack(p))
-    return ok
+    return ok & ((X[GAP] - band_gap(X.Se_x)).abs().to_numpy() <= GAP_MARGIN + TOLERANCE)
 
 
 def physically_plausible(X, Y):
     """True for each prediction that respects basic physics and whose direct PCE agrees with Voc x Jsc x FF."""
-    gap = band_gap(X.Se_x.to_numpy(), X.dEg_total_eV.to_numpy())
+    gap = X[GAP].to_numpy()
     voc, jsc, ff, pce = (Y[o.key].to_numpy() for o in OUTPUTS)
     with np.errstate(invalid="ignore"):
         return (np.isfinite(Y.to_numpy()).all(1) & (voc > 0) & (voc < gap) & (jsc > 0) & (jsc <= np.interp(gap, _GAP, _J_MAX))

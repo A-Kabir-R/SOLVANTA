@@ -7,9 +7,9 @@ import numpy as np
 import pandas as pd
 
 from .optimisation import Optimum, optimise
-from .parameters import BY_KEY, OUTPUT_BY_KEY, PARAMETERS
+from .parameters import BY_KEY, GAP, OUTPUT_BY_KEY, PARAMETERS
 from .sampling import sobol_candidates
-from .validation import beyond_training, check_range, inside_training, physically_plausible
+from .validation import beyond_training, check_range, gap_against_composition, inside_training, physically_plausible
 
 
 class SettingsError(ValueError):
@@ -49,7 +49,9 @@ class Settings:
 
     def warnings(self):
         """{input: text} for ranges that leave the trained range."""
-        found = {k: beyond_training(k, lo, hi) for k, (lo, hi) in self.ranges().items()}
+        ranges = self.ranges()
+        found = {k: beyond_training(k, lo, hi) for k, (lo, hi) in ranges.items()}
+        found[GAP] = found[GAP] or gap_against_composition(ranges["Se_x"], ranges[GAP])
         return {k: v for k, v in found.items() if v}
 
 
