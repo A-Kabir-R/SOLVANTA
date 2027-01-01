@@ -5,6 +5,8 @@ import pytest
 from conftest import ROOT
 from streamlit.testing.v1 import AppTest
 
+from src.parameters import REBUILT
+
 
 def click(app, key):
     next(b for b in app.button if b.key == key).click()
@@ -75,7 +77,7 @@ def test_complete_run(app):
     assert not app.exception and app.session_state["view"] == "results"
     assert len(run.outputs) == run.settings.count == 1_234 and run.settings.entered["Lifetime_ns"][2] == "µs"
     page = " ".join(str(getattr(e, "body", "")) + str(getattr(e, "value", "")) for e in app.main)
-    assert f"{run.outputs.PCE_pct[run.eligible].max():.2f}" in page and "1,234" in page
+    assert f"{run.outputs[REBUILT][run.eligible].max():.2f}" in page and "1,234" in page
     click(app, "go_objectives")
     widget(app.number_input, "seed_number").set_value(99).run()
     click(app, "go_results")
@@ -84,7 +86,7 @@ def test_complete_run(app):
 
 def test_no_objective_blocks_the_run(app):
     click(app, "continue")
-    for key in ("obj_Voc_V", "obj_Jsc_mAcm2", "obj_FF_pct", "obj_PCE_pct"):
+    for key in ("obj_Voc_V", "obj_Jsc_mAcm2", "obj_FF_pct", "obj_PCE_from_Voc_Jsc_FF_pct"):
         widget(app.checkbox, key).uncheck().run()
     assert widget(app.button, "evaluate").disabled and any("at least one objective" in e.value for e in app.error)
 

@@ -1,0 +1,143 @@
+# Development tracker
+
+State: 2 January 2027. Scope: enhancement of the existing application (commit d381d04). The trained model, the datasets and the SCAPS files of the research project were only read. Nothing was trained, no SCAPS simulation was run, no data were generated except extra predictions of the existing model.
+
+**Status words:** *Completed and verified* (tests and a check in the running application), *Implemented but partially verified*, *Partially implemented*, *Blocked by missing artifacts*, *Deferred*.
+
+## 1. Completion matrix
+
+| ID | Feature | Before | Done now | Status | Limits |
+|---|---|---|---|---|---|
+| F01 | Rebuilt PCE | Shown, but ranking used direct PCE | Rebuilt PCE decides everywhere; direct PCE for comparison or as a chosen objective; difference shown as a consistency check | Completed and verified | Worse than direct PCE for lifetimes of 50 to 200 ns (0.45 against 0.37 points) |
+| F02 | Prediction uncertainty | Missing | Variance of the original Gaussian Processes, conformal scaling on Group C, correlated propagation to PCE, coverage on other cells | Completed and verified | Group C had been looked at in earlier rounds. Describes the error against SCAPS only |
+| F03 | Prediction domain | One flag, inside or outside | Three classes with reasons; doping above the range never recommended; acknowledgement for exploratory candidates; distance to the training data | Completed and verified | Inside every single range does not mean that each combination is well covered |
+| F04 | Single prediction | Missing | Own page: 12 inputs with units, presets, intervals, domain, checks, derived quantities, CSV and PDF | Completed and verified | |
+| F05 | Sensitivity | Missing | One input at a time, partial dependence, single curves, research importance and SHAP | Completed and verified | The number of grid points is fixed (41) |
+| F06 | Two inputs | Missing | Every pair: map, contours, 3D surface, maximum and best design marked, unsupported area left empty | Completed and verified | Grid of 21 x 21 |
+| F07 | Three films | Missing | Presets, same electrical conditions for all films, sweeps, paired differences, crossovers | Completed and verified | C-104 thickness is provisional; no electrical values were measured |
+| F08 | Conservative and robust designs | Missing | Highest lower bound; 128 designs under up to 64 common scenarios with mean, percentiles, worst case, spread; Pareto choice | Completed and verified | Scenario ranges are assumptions, not probabilities |
+| F09 | SCAPS export | Missing | `.def`, `.abs`, script, tables, manifest, instructions | Implemented but partially verified | Structure checked; **never loaded or run in SCAPS** |
+| F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 168 tests | Completed and verified | |
+| F11 | Interface | Three steps, one long result page | Eight sections by question, three extra pages, phone layout | Completed and verified | Checked locally in Edge at 1280 and 390 px, not on the public server |
+| F12 | Transparency | README only | Page *Model and Limits* with numbers calculated from the data, README, user guide | Completed and verified | |
+| F13 | Not defined | | The source text has a section 13 (procedure) but no feature with this number | No requirement | |
+| F14 | One study, automatic analyses | Missing | One study object keeps settings and results; each section is calculated when it is opened | Completed and verified | |
+| F15 | Validation and benchmarks | Two tables in the README | Errors per data group from existing SCAPS results, with sample counts, MAE, RMSE, R2, bias, role of each group | Partially implemented | **No specification was supplied.** Missing requirements have to be added |
+| F16 | Scenarios and film ranking | Missing | 3 to 5 values of any second input, conditional optimum, crossovers, selenium analysis, split of PCE differences, matching SCAPS points | Completed and verified | SCAPS points exist only for matching conditions |
+| F17 | SCAPS package for a candidate | Missing | From every recommended, Pareto, single, film or collected configuration, with identity and checksums | Implemented but partially verified | As F09 |
+| F18 | Explained alternatives | Up to four, without reasons | Roles, numeric reasons, trade-offs, domain, comparison of all inputs | Completed and verified | Best of the evaluated candidates, not a proven optimum |
+| F19 | Usability of analyses | | Question as heading, *How to read this*, observations with numbers, downloads | Completed and verified | No test with independent users |
+| F20 | Independent review | | Section 3 of this file | Completed and verified | |
+| F21 | Export from every analysis | Missing | Inspector in every section and one SCAPS collection | Implemented but partially verified | As F09 |
+
+The report correction (`Final_Report.pdf` of folder 07: sensible units for training, inference and file size) is recorded in section 7.
+
+## 2. Requirement traceability
+
+| ID | Code | Tests |
+|---|---|---|
+| F01 | `src/parameters.py`, `src/optimisation.py`, `src/pipeline.py` | `test_optimisation`, `test_exports` |
+| F02 | `src/uncertainty.py`, `src/prediction.py`, `models/uncertainty.json` | `test_uncertainty` |
+| F03 | `src/validation.py` | `test_sampling_and_checks` |
+| F04 | `components/predict.py`, `src/configuration.py`, `src/physics.py` | `test_pages`, `test_configuration_and_scaps` |
+| F05, F06, F14, F16 | `src/analysis.py`, `src/influence.py`, `components/response.py`, `interactions.py`, `influence.py`, `candidates.py` | `test_analysis`, `test_influence`, `test_views` |
+| F07, F16 | `src/films.py`, `components/materials.py` | `test_films_robust_alternatives` |
+| F08 | `src/robust.py`, `components/reliability.py` | `test_films_robust_alternatives` |
+| F09, F17, F21 | `src/scaps_export.py`, `components/inspector.py`, `collection.py`, `assets/scaps/` | `test_configuration_and_scaps`, `test_pages` |
+| F12, F15 | `components/model_info.py`, `src/reference.py` | `test_films_robust_alternatives`, `test_pages` |
+| F18 | `src/alternatives.py`, `components/overview.py` | `test_films_robust_alternatives` |
+| F19 | `src/charts.py`, `src/findings.py`, `components/ui.py`, `downloads.py` | `test_views`, `test_views_of_special_studies`, `test_study_archive` |
+
+## 3. Review findings
+
+| Severity | Finding | Evidence | Change |
+|---|---|---|---|
+| High | Ranking used the less accurate PCE | 996 cells: 0.266 against 0.228 points | Rebuilt PCE |
+| High | With permission to extrapolate, doping above 3e16 cm-3 could be recommended | Group D: Voc error 70 mV instead of 11, FF 5.6 points instead of 1.3 | Excluded always |
+| High, found during this work | Average curves lost configurations where their current is zero, so poor regions looked too good | Best thickness came out as 2.47 um at every lifetime. With a fixed population: 0.18 um at 0.03 ns, 2.47 um at 1.22 ns, 2.85 um at 50 ns | Same configurations at all points of a curve, of all scenario curves and of a map |
+| Medium, found during this work | Different numbers of configurations fit the band-gap limits at the ends of the range, which bent the curve | Jump at the ends of the band-gap curve | Changes are averaged from point to point (accumulated local effects) |
+| Medium | Predictions had no error estimate | | F02 |
+| Low | Tolerance of the block test had no basis | Terms of up to 1.9 million are summed for FF; rounding of 1e-10 is normal | Limit from machine precision, and an upper limit for that limit |
+| Low | Page 1 of the PDF report was nearly empty; on phones the candidate table, legends and the interval plot were cut | Screenshots | Order and layout changed |
+
+Open, not defects of the code: see section 8.
+
+## 4. Decisions
+
+| Decision | Reason | Rejected |
+|---|---|---|
+| Variance from the original model, scaled with Group C | Uses the real Gaussian Process. The scaling replaces the assumption of normally distributed errors: factors 1.41 to 1.68 at 90%, where a normal distribution gives 1.64, so the plain intervals of Voc and Jsc would have been too wide | Training residuals (not independent); a second calibration on the benchmark (would leave no clean check) |
+| Coverage reported on the 996 benchmark cells | They were used neither for training nor for calibration | Reporting coverage on Group C |
+| Thickness up to 4 um or lifetime up to 200 ns are exploratory only one at a time | Errors stayed small in the single tests and rose to 1.8 points when all three inputs were outside | One large extrapolation area |
+| Sobol indices for the study, SHAP for the direction | Indices include interactions and have a known meaning; the research SHAP values describe the full ranges, not the study | Reusing the importance of the report for every study |
+| Partial dependence with 150 evenly spread candidates | Compared with 1,500 candidates the average PCE differs by at most 0.16 points (lifetime, thickness, doping), below the model error of 0.23. A curve takes about one second | All candidates (slow, same message) |
+| Film conditions default to the SCAPS series | Existing SCAPS points can then be shown | Invented *typical* electrical values |
+| No scenario in which the lifetime rises with selenium | The project has no data for this relation | Assuming a relation from the literature |
+| Averages are never exported as one cell | No such cell exists | A DEF file from averaged inputs |
+| `data/scaps_results.csv` stays out of Git | Unpublished results of the thesis | Publishing it without asking |
+| Plotly only for contours and 3D | Altair has neither | A second library for all figures |
+| Only the open section is calculated | The first result appears quickly | Calculating all analyses after each run |
+
+## 5. Before and after
+
+| | Before | Now |
+|---|---|---|
+| Figures on the result page | 1 scatter plot | Scatter; histograms or cumulative curves; correlation map; influence bars; SHAP dots, dependence and waterfall; curves for one input, all inputs and scenarios; interaction bars; map, contours, 3D; film curves, shares, distributions and split; intervals; robust designs; parity plots |
+| Controls | Axes of the plot, candidates to compare | One to five per section, each with a default that gives a complete result |
+| Downloads | 2 CSV, 1 PDF | These, a study ZIP, data and figure of every plot, prediction CSV, PDF and JSON, SCAPS packages |
+| Tests | 90 | 168 |
+
+## 6. SCAPS export by analysis
+
+| View | What can be exported | How |
+|---|---|---|
+| Best designs | Every recommended and every Pareto candidate | Exact candidate |
+| Distribution | The real candidates closest to the minimum, median, percentiles and maximum | Exact candidate |
+| Influence, one configuration | The explained configuration | Exact |
+| Influence, whole study; correlations; variance shares | Nothing: no single cell stands behind them | *One configuration* in the same section explains and exports a real cell |
+| Response | A point of a curve | One configuration: the same inputs, evaluated again. Average: a contributing configuration |
+| Interactions | A point of the map | As above |
+| Materials | Each film under the chosen condition, and both films at a crossover | Evaluated again and marked as reconstructed |
+| Reliability | The balanced design in its worst, median and best scenario | Evaluated again |
+| Single Prediction | The entered cell | Exact |
+| SCAPS Collection | One or all collected configurations | One folder each, with a common table |
+
+Cells that are physically impossible or whose absorption file cannot be built are exported as tables only, with the reason.
+
+## 7. Verification
+
+| Check | Result |
+|---|---|
+| Automated tests | 168 passed |
+| Predictions against the original scikit-learn model, 300 rows | Largest difference below 1e-9 |
+| Standard deviations against the same model, 300 rows | Relative difference 4e-12 |
+| Exported SCAPS models against all originals | 3,395 `.def` and 3,395 `.abs` files identical except for comment lines |
+| Coverage of the 90% interval, 996 cells | Voc 87%, Jsc 88%, FF 92%, direct PCE 93%, rebuilt PCE 90% |
+| Sobol indices, interactions, Shapley values | Agree with the exact values of known functions |
+| Film crossover C-103 and C-105 | Predicted at 2.9 ns. SCAPS: C-105 leads at 0.3 and 2 ns, C-103 at 10 ns |
+| Recommended candidate of the earlier study (seed 2027, 10,000) | Still candidate 4,843: PCE 22.9% |
+| Application in Edge | All sections and pages at 1280 and 390 px, no errors |
+| Report `Final_Report.pdf` | Times in s, ms or us and sizes in KB or MB instead of 0.00. No ranking changed |
+
+**Time on the development laptop:** study of 1,000 / 10,000 / 100,000 candidates 0.2 / 1.2 / 9 to 18 s; reasons for the recommendations 1.2 s; average curve 1.3 s; three scenarios 3.8 s; map 3.3 s; variance shares 2.9 s; SHAP 3.6 s; robust designs 3.0 s. Complete study as ZIP with 25 figures in two formats: 50 s. Opening a finished section again costs nothing.
+
+## 8. Unresolved
+
+| Point | Needed |
+|---|---|
+| F15 has no specification | The missing text |
+| Exported models were never opened in SCAPS | Load one package, for example `docs/examples`, and compare it with `predictions.csv` |
+| C-104 thickness: 390 or 290 nm | Original record |
+| Optical gaps of C-104 and C-105 are swapped between two tables of the project report | Original Tauc evaluation |
+| Lifetime, doping and mobility of the films | Measurements (TRPL, Hall) |
+| Relation between selenium and lifetime | Measurements on films with different composition |
+| Public deployment with the new packages (Plotly, vl-convert) | A test on Streamlit Cloud after the push |
+
+**Useful next steps:** check one exported model in SCAPS; measure the lifetime first, since it causes the largest share of the variation; let one or two colleagues try the sections.
+
+## 9. Changelog
+
+- **Added:** uncertainty, domains, single prediction, analyses, films, robust designs, SCAPS export, collection, model page, study archive, user guide, this file.
+- **Changed:** rebuilt PCE for ranking; objective key `PCE_from_Voc_Jsc_FF_pct`; doping beyond the range never recommended; CSV files have more columns (intervals, domain, difference between both PCE values); order of the PDF report.
+- **Removed:** `components/results_display.py` and `docs/screenshots/comparison.png`, replaced by the new sections and pictures.
+- **Dependencies:** `plotly` 7.3.0, `vl-convert-python` 1.9.0.post1.

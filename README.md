@@ -2,7 +2,7 @@
 
 **Where Materials Meet Intelligence.** Intelligent Solar Cell Prediction & Multi-Objective Optimisation.
 
-SOLVANTA searches for promising CdSe(x)Te(1-x) thin-film solar cells. You give a range for each of 12 material and device inputs. It samples up to 100,000 combinations, predicts Voc, Jsc, FF and PCE of each one with trained Gaussian Process models, and shows the best configurations and the trade-offs between them.
+SOLVANTA searches for promising CdSe(x)Te(1-x) thin-film solar cells. You give a range for each of 12 material and device inputs. It samples up to 100,000 combinations, predicts Voc, Jsc, FF and PCE of each one with trained Gaussian Process models, and shows the best configurations, the trade-offs between them, how reliable each prediction is, and which inputs matter. Any configuration can be exported as a SCAPS-1D model for an independent check.
 
 ![Start page](docs/screenshots/home.png)
 
@@ -25,15 +25,30 @@ The application opens at http://localhost:8501.
 
 ## How to use it
 
-1. **Define Parameters.** Enter a minimum and a maximum for each input and choose its unit. Changing the unit converts the numbers, so the physical range stays the same. Equal values keep an input fixed. A warning appears if a range leaves the range the model was trained on.
+Configure a study once. All analyses then use the same ranges, fixed inputs and candidates.
+
+1. **Define Parameters.** Enter a minimum and a maximum for each input and choose its unit. Equal values keep an input fixed. *Use a film* fills in the measured values of C-103, C-104 or C-105.
 2. **Select Objectives.** Choose any combination of Voc, Jsc, FF and PCE, the number of candidates (1,000 to 100,000) and the random seed.
-3. **Explore Results.** See the best balance, the individual maxima, Pareto-optimal alternatives and a comparison of all inputs and outputs. Download the best configurations (CSV), all predictions (CSV) or a report (PDF).
+3. **Explore Results.** Eight sections, each for one question:
 
-| Define Parameters | Explore Results |
+| Section | Question |
 |---|---|
-| ![Parameters](docs/screenshots/parameters.png) | ![Results](docs/screenshots/results.png) |
+| Best designs | Which configurations are best, why, and what does each one give up? |
+| Distribution | How good are the designs in these ranges, and which quantities move together? |
+| Influence | Which inputs matter most, and in which direction (Sobol indices, SHAP)? |
+| Response | How does performance change with one input, also at several values of a second one (PDP, ICE, scenarios)? |
+| Interactions | Which inputs have to be chosen together (pair shares, map, contours, 3D)? |
+| Materials | Which of the three films is best, and when does the order change? What does selenium do? |
+| Reliability | How certain are the predictions, and which design stays good when unknown inputs vary? |
+| Downloads | Tables, report, and a ZIP file with the complete study |
 
-More pictures: [objectives](docs/screenshots/objectives.png), [comparison and trade-offs](docs/screenshots/comparison.png), [phone](docs/screenshots/phone.png).
+Three pages work without a study: **Single Prediction** (one cell), **SCAPS Collection** (configurations collected from any view, compared and exported together) and **Model and Limits** (validation, equations, methods).
+
+| Response | Materials |
+|---|---|
+| ![Response](docs/screenshots/response.png) | ![Materials](docs/screenshots/materials.png) |
+
+More: [user guide](docs/USER_GUIDE.md), [results](docs/screenshots/results.png), [influence](docs/screenshots/influence.png), [SCAPS collection](docs/screenshots/collection.png), [parameters](docs/screenshots/parameters.png), [objectives](docs/screenshots/objectives.png), [phone](docs/screenshots/phone.png).
 
 ## Inputs
 
@@ -60,27 +75,37 @@ The model's own order is different (`Thickness_um` first) and is applied inside 
 
 - **Sampling.** Scrambled Sobol sequence in 12 dimensions (SciPy). The first N points are used, so the requested count is never rounded. Six inputs are sampled evenly on a logarithmic scale, as in the training data. The same seed, count and ranges give the same candidates.
 - **Prediction.** Four trained estimators behind one interface, `FourOutputModel.predict`. Details: [models/README.md](models/README.md).
-- **PCE check.** PCE is predicted directly. Voc × Jsc × FF / 100 is shown separately and never replaces it.
-- **Which candidates can be recommended.** Predictions must be physically plausible: positive Voc below the band gap, positive Jsc below the photon limit, FF below 90%, PCE below 33.7%, and at most 1.5 points between the two PCE values. Candidates outside the trained ranges are only recommended if you allow it.
+- **PCE.** PCE = Voc × Jsc × FF / 100 (at 100 mW/cm²) from the three predicted values is used for ranking, Pareto set, analyses and exports. The separately predicted *direct PCE* is shown for comparison and can be chosen as the objective instead. On 996 separate cells the rebuilt value was closer to SCAPS (average error 0.228 against 0.266 points). The difference between both is a consistency check, not an uncertainty.
+- **Uncertainty.** The variance of the original Gaussian Processes, multiplied by a factor from 509 simulations that were not used for training (Group C). For the rebuilt PCE the three errors are combined with their measured correlation. On the 996 separate cells the 90% interval contained 87% (Voc), 88% (Jsc), 92% (FF) and 90% (PCE) of the SCAPS results. It describes the difference from SCAPS only.
+- **Prediction domain.** *In domain*: all inputs inside the trained ranges. *Extrapolation, exploratory only*: only the thickness (up to 4 µm) or only the lifetime (up to 200 ns) is beyond, which was tested. *Unsupported*: everything else, such as doping above 3 × 10¹⁶ cm⁻³. Unsupported candidates are never recommended, exploratory ones only after you accept it.
+- **Which candidates can be recommended.** Predictions must be physically plausible: positive Voc below the band gap, positive Jsc below the photon limit, FF below 90%, PCE below 33.7%, and at most 1.5 points between the two PCE values.
 - **Individual best.** The candidate with the highest prediction for one objective.
 - **Best balance.** The candidate whose largest shortfall from any individual maximum is smallest, in percent of that maximum. There are no weights.
 - **Common high-performing configuration.** Reported only if a candidate reaches at least 90% of the individual maximum in every selected objective. The 90% is a convention, set in `src/optimisation.py`.
-- **Pareto-optimal alternatives.** Candidates that no other candidate beats in all selected objectives. Up to four are listed: they differ most from each other, gain more than the typical model error in at least one objective, and give up at most 25% in any.
+- **Recommended candidates.** Best of each objective, best balance, most conservative (highest lower bound of the 90% interval), most tolerant (keeps its PCE best when all inputs deviate by up to 10% of their range) and up to four clearly different Pareto-optimal trade-offs. A candidate with several roles is listed once.
+- **Average curves and maps** use the same configurations at every point. Without this rule, cells whose current falls to zero would drop out exactly where they are poor, and the curve would look too good there.
+- **SCAPS export.** The `.def` and `.abs` files follow the equations and the template of the training simulations. The writer reproduces all 3,395 original model files. Exported files are checked for structure but were never loaded or run in SCAPS. Example: [docs/examples](docs/examples/SCAPS_package_film_C-105.zip).
+
+More about every method: page *Model and Limits*, and [DEVELOPMENT_TRACKER.md](DEVELOPMENT_TRACKER.md).
 
 ## Accuracy
 
 Compared with SCAPS, inside the trained ranges:
 
-| | Voc | Jsc | FF | PCE |
-|---|---|---|---|---|
-| R², five-fold cross-validation | 0.986 | 0.995 | 0.988 | 0.994 |
-| Average error, cross-validation | 0.013 V | 0.39 mA/cm² | 1.3 points | 0.27 points |
-| R², 996 separate SCAPS cells | 0.988 | 0.995 | 0.989 | 0.994 |
+| | Voc | Jsc | FF | Direct PCE | Rebuilt PCE |
+|---|---|---|---|---|---|
+| R², five-fold cross-validation | 0.986 | 0.995 | 0.988 | 0.994 | 0.995 |
+| Average error, cross-validation | 0.013 V | 0.39 mA/cm² | 1.3 points | 0.27 points | 0.23 points |
+| R², 996 separate SCAPS cells | 0.988 | 0.995 | 0.989 | 0.994 | 0.996 |
+| Average error, 996 separate SCAPS cells | 0.012 V | 0.38 mA/cm² | 1.3 points | 0.27 points | 0.23 points |
 
 ## Known limitations
 
 - Predictions follow SCAPS, including its assumptions. Agreement with SCAPS is not experimental validation, and no cell was fabricated for this model.
-- Do not trust predictions for doping above 3 × 10¹⁶ cm⁻³. In tests the average PCE error was 1.21 points there, and 1.75 points when thickness, lifetime and doping all left their ranges.
+- Do not trust predictions for doping above 3 × 10¹⁶ cm⁻³. In tests the average error there was 70 mV in Voc, 5.6 points in FF and 1.1 points in rebuilt PCE, and the 90% interval held only 53 to 63% of the results for Voc, FF and PCE.
+- Rebuilding PCE is not better everywhere: for lifetimes of 50 to 200 ns its average error was 0.45 points, against 0.37 for the direct prediction.
+- The simulations contain no link between selenium and lifetime. Passivation by selenium, which the literature discusses, is therefore not part of any result.
+- The C-104 thickness (390 nm) is provisional. Lifetime, doping and mobility of the films were not measured.
 - The search evaluates random candidates. It finds good configurations, not the mathematical optimum. More candidates or narrower ranges come closer.
 - With the full ranges the best cells have a long lifetime and low resistance, as expected. The tool is most useful when measured inputs are fixed and only the free ones vary.
 - Lifetime, doping and mobility ranges come from the literature or are assumptions, not from measurements on these films.
@@ -93,7 +118,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The tests use the real model. They compare it with predictions of the original research model, check every unit conversion, the sampling, the Pareto set (against brute force), the downloads and the complete application.
+The tests use the real model. They compare predictions and standard deviations with the original research model, the analyses with functions whose answer is known, the SCAPS files with original ones, and open every page of the application. All files together take about one minute if they run side by side, for example with one process per file.
 
 ## Deployment
 
@@ -101,18 +126,20 @@ The tests use the real model. They compare it with predictions of the original r
 
 **Any other server:** `streamlit run app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true`
 
-A run of 100,000 candidates took 9 to 14 seconds on a laptop and uses four threads. On a small shared server, set the environment variable `SOLVANTA_MAX_CANDIDATES` (for example `25000`) to lower the limit. Results stay in the memory of the browser session; nothing is stored.
+On a laptop, 10,000 candidates took 1.2 seconds and 100,000 took 9 to 18 seconds. An analysis takes up to 4 seconds when it is opened first and is kept afterwards. On a small shared server, set the environment variable `SOLVANTA_MAX_CANDIDATES` (for example `25000`) to lower the limit. Results stay in the memory of the browser session; nothing is stored.
 
 ## Structure
 
 ```
 app.py                  pages and navigation
-components/             interface: inputs, objectives, sampling, results, illustrations
-src/                    science: units, parameters, checks, sampling, model, optimisation, exports
-models/                 trained model
-assets/, static/        style, icon and fonts
+components/             interface: one file per page or section
+src/                    science: units, checks, sampling, model, optimisation, uncertainty, analyses, films, SCAPS export
+models/                 trained model and its uncertainty data
+assets/                 style, icon, and the SCAPS template with the reference absorption table
+data/                   existing SCAPS results for comparisons (not in the repository, see data/README.md)
+docs/                   user guide, screenshots, example SCAPS package
 tests/                  automated tests
-tools/export_model.py   how the model file was made from the research model
+tools/                  how the model file and the research data were exported
 ```
 
 Fonts: STIX Two Text, SIL Open Font License (`static/fonts/OFL.txt`).

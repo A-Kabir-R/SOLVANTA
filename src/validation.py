@@ -1,9 +1,13 @@
-"""Checks before a run (ranges) and after it (physical limits, trained range, agreement of the PCE values)."""
+"""Checks before a run (ranges) and after it (physical limits, prediction domain, agreement of the PCE values)."""
 import math
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from .parameters import BY_KEY, GAP, GAP_MARGIN, OUTPUTS, PARAMETERS, REBUILT, TINY, band_gap
+
+IN_DOMAIN, EXPLORATORY, UNSUPPORTED = 0, 1, 2
+DOMAIN = ("In domain", "Extrapolation, exploratory only", "Unsupported")
 
 TOLERANCE = 1e-9            # relative; absorbs rounding from unit conversion only
 MAX_PCE_GAP = 1.5           # points between direct and recalculated PCE; the largest gap in the research tests was 1.52
@@ -17,8 +21,9 @@ _J_MAX = np.array([40.49, 38.07, 36.04, 35.04, 33.32, 31.26, 29.33, 27.65, 25.85
 TESTED_BEYOND = {
     "Thickness_um": (4.0, "up to 4 µm the average PCE error was 0.35 points"),
     "Lifetime_ns": (200.0, "up to 200 ns the average PCE error was 0.37 points"),
-    "NA_cm3": (1e17, "up to 10¹⁷ cm⁻³ the average PCE error was 1.21 points, about four times larger. Do not rely on these predictions"),
+    "NA_cm3": (1e17, "up to 10¹⁷ cm⁻³ the average error grew from 11 to 70 mV in Voc and from 1.3 to 5.6 points in FF. These candidates are never recommended"),
 }
+MAY_EXTRAPOLATE = ("Thickness_um", "Lifetime_ns")       # one of these at a time may be explored up to its tested limit; the errors stayed small there
 
 
 def _slack(p):
@@ -69,13 +74,42 @@ def gap_against_composition(se, gap):
     return f"For {where}, this band gap is more than {GAP_MARGIN:g} eV away from the value calculated from the composition. The model was never tested there."
 
 
-def inside_training(X):
-    """True for each row whose 12 inputs all lie inside the trained ranges and whose band gap fits the composition."""
-    ok = np.ones(len(X), bool)
+def classify(X):
+    """Prediction domain of each row: IN_DOMAIN, EXPLORATORY or UNSUPPORTED.
+
+    Exploratory: only the thickness (up to 4 µm) or only the lifetime (up to 200 ns) is above its trained range. The research project tested exactly
+    these two cases and the errors stayed small. Everything else outside the ranges is unsupported, above all doping beyond 3 × 10¹⁶ cm⁻³."""
+    other, stretched = np.zeros(len(X), bool), np.zeros(len(X), int)
     for p in PARAMETERS:
         v = X[p.key].to_numpy()
-        ok &= (v >= p.low - _slack(p)) & (v <= p.high + _slack(p))
-    return ok & ((X[GAP] - band_gap(X.Se_x)).abs().to_numpy() <= GAP_MARGIN + TOLERANCE)
+        above = v > p.high + _slack(p)
+        if p.key in MAY_EXTRAPOLATE:
+            tested = v <= TESTED_BEYOND[p.key][0] * (1 + TOLERANCE)
+            stretched += above & tested
+            above = above & ~tested
+        other |= above | (v < p.low - _slack(p))
+    other |= ~((X[GAP] - band_gap(X.Se_x)).abs().to_numpy() <= GAP_MARGIN + TOLERANCE)
+    return np.where(other | (stretched > 1), UNSUPPORTED, stretched)
+
+
+def domain_reasons(x):
+    """Why one configuration {input: value} is not in the domain, in words. An empty list if it is."""
+    reasons = [f"{p.name}: {note}" for p in PARAMETERS for note in [beyond_training(p.key, x[p.key], x[p.key])] if note]
+    note = gap_against_composition((x["Se_x"],) * 2, (x[GAP],) * 2)
+    return reasons + ([f"{BY_KEY[GAP].name}: {note}"] if note else [])
+
+
+class Support:
+    """How close a configuration is to the 2,041 training simulations, in the 12 scaled inputs the model works with. A diagnostic, not a probability."""
+
+    def __init__(self, model):
+        self.model, self.tree = model, cKDTree(model.training_points)
+        self.typical = np.sort(self.tree.query(model.training_points, k=2)[0][:, 1])        # distance of each training point to its nearest neighbour
+
+    def __call__(self, X):
+        """(distance to the nearest training simulation, share of training simulations that are at least that isolated themselves)"""
+        d = self.tree.query(self.model.preprocess(X))[0]
+        return d, 1 - np.searchsorted(self.typical, d, side="left") / len(self.typical)
 
 
 def physically_plausible(X, Y):

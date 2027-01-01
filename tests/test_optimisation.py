@@ -6,7 +6,7 @@ import pytest
 from conftest import ALL, settings
 
 from src.optimisation import COMMON_WITHIN, optimise, pareto_rows
-from src.parameters import OUTPUT_BY_KEY
+from src.parameters import DIRECT, OUTPUT_BY_KEY, OUTPUTS, REBUILT
 from src.pipeline import run_optimisation
 
 
@@ -62,4 +62,13 @@ def test_same_settings_give_the_same_result(model):
 
 def test_all_outputs_are_kept_for_one_objective(model):
     r = run_optimisation(settings(count=1_000, objectives=("FF_pct",)), model)
-    assert list(r.outputs)[:4] == list(ALL) and [t for t, _ in r.recommended()] == ["Best FF"]
+    assert list(r.outputs) == [o.key for o in OUTPUTS] + [REBUILT] and r.recommended()[0][0].startswith("Best FF") and len(ALL) == 4
+
+
+def test_rebuilt_pce_decides_unless_the_direct_one_is_chosen(model):
+    rebuilt, direct = (run_optimisation(settings(count=3_000, objectives=("Voc_V", k)), model) for k in (REBUILT, DIRECT))
+    assert rebuilt.settings.efficiency == REBUILT and direct.settings.efficiency == DIRECT
+    for r, k in ((rebuilt, REBUILT), (direct, DIRECT)):
+        Y = r.outputs[r.eligible]
+        assert r.optimum.best[k] == Y[k].idxmax()
+        assert sorted(r.optimum.pareto) == sorted(Y.index[brute_force(Y[["Voc_V", k]].to_numpy())])

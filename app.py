@@ -3,18 +3,24 @@ from pathlib import Path
 
 import streamlit as st
 
+from components.collection import collection_page
 from components.graphics import MARK, draw
 from components.home import home
-from components.objective_selector import objective_selector
+from components.inspector import collection
+from components.model_info import model_info
+from components.objective_selector import objective_selector, selected
 from components.parameter_inputs import default_form, parameter_inputs
-from components.results_display import results
+from components.predict import predict
+from components.results import results
 from components.sampling_controls import DEFAULT_CANDIDATES, DEFAULT_SEED, sampling_controls
 from src.model_loader import load_model
-from src.parameters import OUTPUTS
+from src.parameters import TARGETS
 from src.pipeline import Settings, SettingsError, run_optimisation
+from src.validation import MAY_EXTRAPOLATE, beyond_training
 
 ROOT = Path(__file__).parent
 STEPS = {"parameters": "1. Define Parameters", "objectives": "2. Select Objectives", "results": "3. Explore Results"}
+TOOLS = {"predict": "Single Prediction", "collection": "SCAPS Collection", "model": "Model and Limits"}
 
 st.set_page_config(page_title="SOLVANTA", page_icon=str(ROOT / "assets/images/icon.png"), layout="wide")
 st.html(ROOT / "assets/styles/main.css")
@@ -29,7 +35,8 @@ def start_state():
     s = st.session_state
     s.setdefault("view", "home")
     s.setdefault("form", default_form())
-    s.setdefault("objectives", {o.key: True for o in OUTPUTS})
+    s.setdefault("objectives", {o.key: True for o in TARGETS})
+    s.setdefault("direct_pce", False)
     s.setdefault("count", DEFAULT_CANDIDATES)
     s.setdefault("seed", DEFAULT_SEED)
     s.setdefault("run", None)
@@ -42,14 +49,17 @@ def go(view):
 def header():
     view = st.session_state.view
     with st.container(key="topbar"):
-        brand, steps = st.columns([1, 2.4], vertical_alignment="center")
+        brand, steps = st.columns([1, 4.6], vertical_alignment="center")
         with brand.container(key="brand"):
             draw(MARK)
             st.button("SOLVANTA", on_click=go, args=("home",), type="tertiary", key="go_home", help="Back to the start page")
-        if view != "home":
-            with steps.container(key=f"steps_{view}", horizontal=True, horizontal_alignment="right"):
+        with steps.container(key=f"steps_{view}", horizontal=True, horizontal_alignment="right"):
+            if view != "home":
                 for name, label in STEPS.items():
                     st.button(label, on_click=go, args=(name,), type="tertiary", key=f"go_{name}", disabled=name == "results" and st.session_state.run is None)
+            for name, label in TOOLS.items():
+                n = len(collection()) if name == "collection" else 0
+                st.button(label + (f" ({n})" if n else ""), on_click=go, args=(name,), type="tertiary", key=f"go_{name}")
 
 
 def current_settings(count, objectives, seed, allow):
@@ -74,8 +84,11 @@ def objectives_view():
     for name, text in problems.items():
         st.error(f"**{name}:** {text}")
     if not problems and settings.warnings():
-        st.warning(f"**Extrapolation risk.** {len(settings.warnings())} of your ranges go beyond the trained ranges. Predictions there can be far off.")
-        settings = current_settings(count or 0, objectives, seed or 0, st.checkbox("Also recommend candidates outside the trained ranges", key="allow_extrapolation"))
+        st.warning(f"**Extrapolation risk.** {len(settings.warnings())} of your ranges go beyond the trained ranges. Predictions there can be far off. Candidates outside are evaluated but not recommended.")
+        ranges = settings.ranges()
+        if any(beyond_training(k, *ranges[k]) for k in MAY_EXTRAPOLATE):
+            text = "I accept exploratory candidates: thickness up to 4 µm or lifetime up to 200 ns. The errors stayed small there in tests. Doping beyond its range stays excluded."
+            settings = current_settings(count or 0, objectives, seed or 0, st.checkbox(text, key="allow_extrapolation"))
     ready = bool(objectives) and count is not None and seed is not None and not problems
     if st.button(f"Evaluate {count:,} candidates" if count else "Evaluate candidates", type="primary", disabled=not ready, key="evaluate"):
         bar = st.progress(0.0, "Sampling the candidates")
@@ -86,6 +99,8 @@ def objectives_view():
         except (SettingsError, ValueError) as problem:
             st.error(str(problem))
         else:
+            if st.session_state.get("study_zip"):
+                del st.session_state.study_zip          # belongs to the earlier study
             go("results")
             st.rerun()
 
@@ -97,7 +112,7 @@ def results_view():
         st.rerun()
     st.title("Explore Results", anchor=False)
     s = run.settings
-    now = current_settings(st.session_state.count, tuple(o.key for o in OUTPUTS if st.session_state.objectives[o.key]), st.session_state.seed, s.allow_extrapolation)
+    now = current_settings(st.session_state.count, selected(), st.session_state.seed, s.allow_extrapolation)
     if now != s:
         st.info("You changed the settings after this run. The results below belong to the earlier settings. Evaluate again in step 2 to update them.")
     results(run)
@@ -115,5 +130,6 @@ def scroll_to_top():
 start_state()
 header()
 scroll_to_top()
-{"home": lambda: home(lambda: go("parameters")), "parameters": parameters_view, "objectives": objectives_view, "results": results_view}[st.session_state.view]()
+{"home": lambda: home(go), "parameters": parameters_view, "objectives": objectives_view, "results": results_view, "predict": lambda: predict(model()),
+ "collection": lambda: collection_page(model()), "model": lambda: model_info(model())}[st.session_state.view]()
 st.html('<footer>All results are machine-learning predictions of simulated solar cells, not measurements. Check promising configurations with SCAPS before fabrication.</footer>')

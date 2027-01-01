@@ -31,7 +31,7 @@ def sobol_candidates(ranges, count, seed):
     table, drawn = None, 0
     for _ in range(8):                                          # more than one round only if rounding made two candidates equal
         need = count - (0 if table is None else len(table))
-        new = _scale(_next_points(engine, need), ranges)
+        new = scale(_next_points(engine, need), ranges)
         drawn += need
         table = (new if table is None else pd.concat([table, new], ignore_index=True)).drop_duplicates(ignore_index=True)
         if len(table) == count:
@@ -58,7 +58,8 @@ def gap_limits(se_x, low, high):
     return np.where(lo <= hi, lo, low), np.where(lo <= hi, hi, high)
 
 
-def _scale(unit, ranges):
+def scale(unit, ranges):
+    """Points of the 12-dimensional unit cube as inputs. Column order as in PARAMETERS."""
     columns = {}
     for j, p in enumerate(PARAMETERS):
         lo, hi = ranges[p.key]

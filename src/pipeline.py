@@ -1,15 +1,19 @@
-"""One complete run: check the ranges, sample, predict, check the predictions, optimise. Independent of the user interface."""
+"""One study: check the ranges, sample, predict, check the predictions, optimise. Independent of the user interface.
+
+The finished Run is the single source for every later analysis: ranges, units, candidates, predictions, objectives, domain and model.
+"""
+import hashlib
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import numpy as np
 import pandas as pd
 
 from .optimisation import Optimum, optimise
-from .parameters import BY_KEY, GAP, OUTPUT_BY_KEY, PARAMETERS
+from .parameters import BY_KEY, DIRECT, GAP, OUTPUT_BY_KEY, PARAMETERS, REBUILT
 from .sampling import sobol_candidates
-from .validation import beyond_training, check_range, gap_against_composition, inside_training, physically_plausible
+from .validation import EXPLORATORY, IN_DOMAIN, beyond_training, check_range, classify, gap_against_composition, physically_plausible
 
 
 class SettingsError(ValueError):
@@ -26,7 +30,7 @@ class Settings:
     objectives: tuple
     count: int
     seed: int
-    allow_extrapolation: bool = False
+    allow_extrapolation: bool = False       # the researcher accepted exploratory candidates; unsupported ones are never recommended
 
     def ranges(self):
         """The same ranges in training units."""
@@ -40,7 +44,7 @@ class Settings:
             if message:
                 found[p.name] = message
         if not found and all(lo == hi for lo, hi, _ in self.entered.values()):
-            found["Ranges"] = "All 12 inputs are fixed, so there is only one combination. Give at least one input a range."
+            found["Ranges"] = "All 12 inputs are fixed, so there is only one combination. Use Single Prediction for it, or give at least one input a range."
         if not self.objectives or any(k not in OUTPUT_BY_KEY for k in self.objectives):
             found["Objectives"] = "Select at least one objective."
         if not isinstance(self.count, int) or self.count < 1:
@@ -54,38 +58,69 @@ class Settings:
         found[GAP] = found[GAP] or gap_against_composition(ranges["Se_x"], ranges[GAP])
         return {k: v for k, v in found.items() if v}
 
+    @property
+    def variable(self):
+        """Inputs with a range, in display order."""
+        return [p.key for p in PARAMETERS if self.entered[p.key][0] != self.entered[p.key][1]]
+
+    def unit(self, key):
+        return self.entered[key][2]
+
+    @property
+    def efficiency(self):
+        """The efficiency that is optimised: rebuilt PCE unless the researcher chose the direct prediction."""
+        return DIRECT if DIRECT in self.objectives else REBUILT
+
 
 @dataclass
 class Run:
     settings: Settings
     inputs: pd.DataFrame        # training units
-    outputs: pd.DataFrame       # four predictions and the recalculated PCE
-    inside: np.ndarray          # inside the trained ranges
+    outputs: pd.DataFrame       # four predictions and the rebuilt PCE
+    domain: np.ndarray          # IN_DOMAIN, EXPLORATORY or UNSUPPORTED
     plausible: np.ndarray       # passes the physical checks
     optimum: Optimum | None     # None if no candidate may be recommended
     duplicates_replaced: int
     prediction_seconds: float
     total_seconds: float
     finished: str
-    model_md5: str
+    model: object = field(repr=False)
+    cache: dict = field(default_factory=dict, repr=False)       # results of analyses. A new study is a new Run with an empty cache
+
+    @property
+    def inside(self):
+        return self.domain == IN_DOMAIN
 
     @property
     def eligible(self):
-        return self.plausible & (self.inside | self.settings.allow_extrapolation)
+        """Rows that may be recommended and that the analyses may use."""
+        return self.plausible & (self.domain <= self.highest_domain)
+
+    @property
+    def highest_domain(self):
+        return EXPLORATORY if self.settings.allow_extrapolation else IN_DOMAIN
+
+    @property
+    def model_md5(self):
+        return self.model.source_md5
+
+    @property
+    def id(self):
+        """Short name of the study, the same for the same settings and model."""
+        s = self.settings
+        text = repr((sorted((k, tuple(map(repr, v))) for k, v in s.ranges().items()), s.objectives, s.count, s.seed, s.allow_extrapolation, self.model_md5))
+        return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+    def remember(self, key, calculate):
+        """Result of an analysis, calculated once per study."""
+        if key not in self.cache:
+            self.cache[key] = calculate()
+        return self.cache[key]
 
     def recommended(self):
-        """[(title, row number)] in display order. One row can carry several titles."""
-        if self.optimum is None:
-            return []
-        o, short = self.optimum, {k: OUTPUT_BY_KEY[k].symbol for k in OUTPUT_BY_KEY}
-        items = [(f"Best {short[k]}", r) for k, r in o.best.items()]
-        if o.balanced is not None:
-            items.insert(0, ("Best balance", o.balanced))
-        items += [(f"Alternative {i}", r) for i, r in enumerate(o.alternatives, 1)]
-        merged = {}
-        for title, r in items:
-            merged.setdefault(r, []).append(title)
-        return [(" + ".join(t), r) for r, t in merged.items()]
+        """[(title, row number)] in display order. One row can carry several titles. The reasons are in src/alternatives.py."""
+        from .alternatives import choices
+        return [(c.title, c.row) for c in choices(self)]
 
 
 def run_optimisation(settings, model, progress=None):
@@ -98,9 +133,8 @@ def run_optimisation(settings, model, progress=None):
     before = time.perf_counter()
     Y = model.predict(X, progress)
     seconds = time.perf_counter() - before
-    inside, plausible = inside_training(X), physically_plausible(X, Y)
-    run = Run(settings, X, Y, inside, plausible, None, sample.duplicates_replaced, seconds, 0.0,
-              datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %z"), model.source_md5)
+    run = Run(settings, X, Y, classify(X), physically_plausible(X, Y), None, sample.duplicates_replaced, seconds, 0.0,
+              datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %z"), model)
     if run.eligible.any():
         run.optimum = optimise(Y, settings.objectives, run.eligible)
     run.total_seconds = time.perf_counter() - start

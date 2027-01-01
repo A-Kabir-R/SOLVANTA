@@ -8,7 +8,7 @@ from pypdf import PdfReader
 
 from src import exporting
 from src.formatting import number, output, with_unit
-from src.parameters import OUTPUTS, PARAMETERS, REBUILT
+from src.parameters import DIRECT, OUTPUT_BY_KEY, OUTPUTS, PARAMETERS, REBUILT, TARGETS
 from src.pipeline import run_optimisation
 
 
@@ -35,7 +35,8 @@ def test_best_file_agrees_with_the_screen(run):
     screen = exporting.comparison(run).set_index("Quantity")
     assert table.Result.tolist() == list(screen.columns[1:])
     for i, title in enumerate(table.Result):
-        for o in OUTPUTS:
+        assert screen.loc["Direct PCE, for comparison", title] == output(table[f"Predicted_{DIRECT}"][i], OUTPUT_BY_KEY[DIRECT])
+        for o in TARGETS:
             assert screen.loc[f"Predicted {o.symbol}", title] == output(table[f"Predicted_{o.key}"][i], o)
         assert screen.loc["Absorber thickness", title] == number(table["Absorber thickness [nm]"][i])
         assert table.Candidate_number[i] - 1 == dict(run.recommended())[title]
@@ -44,14 +45,14 @@ def test_best_file_agrees_with_the_screen(run):
 def test_pdf_agrees_with_the_run(run):
     pages = PdfReader(io.BytesIO(exporting.pdf_report(run))).pages
     text = " ".join(" ".join(p.extract_text() for p in pages).split())
-    best = run.outputs.PCE_pct[run.eligible].max()
-    for piece in ("SOLVANTA", f"{best:.2f}", "2,000", "Scrambled Sobol", "200 nm", "3,000 nm", "Not measurements", "PCE from Voc × Jsc × FF", "Trained range", "Band gap", "1.51 eV"):
+    best = run.outputs[REBUILT][run.eligible].max()
+    for piece in ("SOLVANTA", f"{best:.2f}", "2,000", "Scrambled Sobol", "200 nm", "3,000 nm", "Not measurements", "PCE is rebuilt from the predicted Voc × Jsc × FF", "Direct PCE", "90% interval", "Why these configurations", "In domain", "Trained range", "Band gap", "1.51 eV"):
         assert piece in text, piece
     assert "dEg" not in text and "shift" not in text.lower()
 
 
 def test_reports_for_other_kinds_of_runs(model):
-    for s in (settings(count=1_000, objectives=("PCE_pct",)), settings(count=1_000, NA_cm3=(5e16, 1e17, "cm⁻³")), settings(count=1_000, objectives=ALL[:2], extrapolate=True, Lifetime_ns=(1.0, 200.0, "ns"))):
+    for s in (settings(count=1_000, objectives=(DIRECT,)), settings(count=1_000, NA_cm3=(5e16, 1e17, "cm⁻³")), settings(count=1_000, objectives=ALL[:2], extrapolate=True, Lifetime_ns=(1.0, 200.0, "ns"))):
         r = run_optimisation(s, model)
         assert exporting.pdf_report(r).startswith(b"%PDF") and len(read(exporting.all_csv(r))[0]) == 1_000 and all(exporting.verdict(r))
         assert ("Extrapolation risk" in " ".join(exporting.caveats(r))) == bool(s.warnings())

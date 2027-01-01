@@ -3,3 +3,7 @@
 *.png binary
 *.ttf binary
 *.woff2 binary
+
+# SCAPS files keep their Windows line endings on every system
+*.def -text
+*.abs -text

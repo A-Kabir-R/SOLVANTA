@@ -41,6 +41,9 @@ solvanta_*_best.csv
 solvanta_*_all.csv
 solvanta_*_report.pdf
 
+# Unpublished SCAPS results (see data/README.md). Remove this line to publish them with the application
+data/scaps_results.csv
+
 # Editors and operating systems
 .vscode/
 .idea/

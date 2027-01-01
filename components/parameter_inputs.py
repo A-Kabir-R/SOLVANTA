@@ -1,6 +1,7 @@
 """Step 1: minimum, maximum and unit for each of the 12 inputs."""
 import streamlit as st
 
+from src.films import FILMS, gap_of
 from src.formatting import number, with_unit
 from src.parameters import BY_KEY, GAP, PARAMETERS
 from src.validation import beyond_training, check_range, gap_against_composition, trained_gaps
@@ -29,6 +30,15 @@ def _reset():
     for p in PARAMETERS:
         for part in ("min", "max", "unit"):
             st.session_state.pop(f"{part}_{p.key}", None)
+
+
+def _use_film(film):
+    """Fix what was measured on a film. The electrical inputs keep their ranges because nobody measured them."""
+    for key, value in {"Se_x": film.se, GAP: round(gap_of(film), 4), "Thickness_um": film.thickness_um}.items():
+        entry = st.session_state.form[key]
+        entry["min"] = entry["max"] = float(f"{BY_KEY[key].from_model(value, entry['unit']):.12g}")
+        for part in ("min", "max"):
+            st.session_state[f"{part}_{key}"] = entry[part]
 
 
 def _limits(p):
@@ -61,9 +71,13 @@ def _status(p, entry):
 
 def parameter_inputs():
     """Draw all rows. Returns True if every range is valid."""
-    left, right = st.columns([6, 1], vertical_alignment="center")
+    left, middle, right = st.columns([5, 1.4, 1], vertical_alignment="center")
     with left:
-        st.markdown("Enter a minimum and a maximum for each input, in the unit you prefer. To keep an input fixed, make both values equal.")
+        st.markdown("Enter a minimum and a maximum for each input, in the unit you prefer. To keep an input fixed, make both values equal. Every later analysis uses these ranges.")
+    with middle.popover("Use a film", width="stretch"):
+        st.markdown("Fixes composition, band gap and thickness to one film of the project. The electrical inputs keep their ranges, because they were never measured.")
+        for f in FILMS:
+            st.button(f"{f.name}: x = {f.se:g}, {f.thickness_um * 1000:.0f} nm" + (" (provisional)" if f.name == "C-104" else ""), key=f"film_{f.name}", on_click=_use_film, args=(f,), width="stretch")
     right.button("Reset all", on_click=_reset, width="stretch", help="Return to the trained ranges and the units of the model.")
 
     valid, group = True, None

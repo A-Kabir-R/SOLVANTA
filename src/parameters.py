@@ -85,12 +85,19 @@ OUTPUTS = (
     Output("Voc_V", "Open-circuit voltage", "Voc", "V", 3, 0.013, "V"),
     Output("Jsc_mAcm2", "Short-circuit current density", "Jsc", "mA/cm²", 2, 0.39, "mA/cm²"),
     Output("FF_pct", "Fill factor", "FF", "%", 1, 1.3, "points"),
-    Output("PCE_pct", "Power conversion efficiency", "PCE", "%", 2, 0.27, "points"),
+    Output("PCE_pct", "Power conversion efficiency, predicted directly", "Direct PCE", "%", 2, 0.27, "points"),
 )
-OUTPUT_BY_KEY = {o.key: o for o in OUTPUTS}
-REBUILT = "PCE_from_Voc_Jsc_FF_pct"
+DIRECT = "PCE_pct"                          # PCE of the fourth estimator
+REBUILT = "PCE_from_Voc_Jsc_FF_pct"         # Voc x Jsc x FF / 100: the efficiency used everywhere unless the researcher chooses DIRECT
+TARGETS = OUTPUTS[:3] + (Output(REBUILT, "Power conversion efficiency", "PCE", "%", 2, 0.23, "points"),)
+OUTPUT_BY_KEY = {o.key: o for o in OUTPUTS + TARGETS}
 
 FIXED_CONDITIONS = ("50 nm ZnO", "500 nm FTO", "300 K", "AM1.5G, 100 mW/cm²", "shunt resistance 2,000 Ω·cm²", "band-gap bowing 0.64 eV")
+
+
+def rebuilt_pce(voc, jsc, ff):
+    """PCE in % from Voc (V), Jsc (mA/cm²) and FF (%) for an incident power of 100 mW/cm²."""
+    return voc * jsc * ff / 100
 
 
 def band_gap(se_x):
