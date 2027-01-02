@@ -113,7 +113,7 @@ def _limits():
     ui.html_table(["Output", "Typical error inside the ranges"], [([o.name, f"±{o.typical_error:g} {o.error_unit}"], "") for o in TARGETS])
     st.subheader("SCAPS files", anchor=False)
     st.markdown("""- The writer reproduces all 3,395 original SCAPS models of the project line by line from their inputs.
-- Files from this application are generated and checked for structure. They were **not** loaded or run in SCAPS.
+- Files from this application are checked for structure when they are written. **One** of them, the recommended cell of the default study, was also loaded and run in SCAPS 3.3.09 (2 January 2027). SCAPS loaded all values correctly and gave 0.953 V, 29.80 mA/cm², 82.8% and 23.5% PCE. Predicted were 0.941 V, 29.60 mA/cm², 82.2% and 22.9%. One cell shows that the files work, not how accurate the model is.
 - The absorption of CdSeTe is the CdTe table delivered with SCAPS, moved to the band gap of the layer, as in the training data. It is not a measured absorption spectrum.""")
     st.subheader("Open questions of the project", anchor=False)
     st.markdown("""- The thickness of C-104 is printed as 390 and as 290 nm in the project report. 390 nm is used and marked as provisional.

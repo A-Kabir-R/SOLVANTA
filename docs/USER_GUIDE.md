@@ -31,12 +31,14 @@ Every figure has **How to read this** and **Download** (data as CSV, figure as P
 
 1. In any view, open **Inspect and export**, or press **Add to SCAPS collection**.
 2. Download the package. It contains the `.def` file, the `.abs` file, a script, all inputs and predictions, and `README_SCAPS.txt`.
-3. Copy the `.def` file to the `def` folder and the `.abs` file to the `absorption` folder of SCAPS 3.3.09. Do not rename them.
+3. Copy its folders `def`, `absorption` and `script` into your SCAPS 3.3.09 folder, where folders with the same names exist. Do not rename the files.
 4. Load the `.def` file with *Set problem*, then *load*. Use 300 K and the AM1.5G 1 sun spectrum.
 5. Do not add a transmission filter. The front transmission is already in the file.
 6. Compare the result with `predictions.csv`.
 
-The files are checked for structure only. Please load one and compare it before you run many.
+**Copy the `.abs` file before you load the `.def` file.** SCAPS looks for it only in its own folder `absorption`. If it is missing, SCAPS shows *absorption set to internal SCAPS model* and continues with another absorption. The result looks normal but is wrong.
+
+Each package is checked for structure only. One was also run in SCAPS on 2 January 2027 and worked.
 
 A mean curve, a percentile or a map average has no single cell behind it. In those views the application offers a real configuration that contributes to it.
 

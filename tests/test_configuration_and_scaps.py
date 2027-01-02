@@ -65,11 +65,11 @@ def test_package_is_complete_and_consistent(model):
     result = c.evaluate(config, model)
     data, left_out = scaps_export.package([(config, result)])
     f, folder, name = unzip(data), f"candidate_{config.id}", config.file_name
-    assert not left_out and set(f) == {f"{folder}/{p}" for p in (f"device/{name}.def", f"absorption/{name}.abs", f"script/{name}.script", "inputs.csv", "predictions.csv", "manifest.json", "README_SCAPS.txt")}
+    assert not left_out and set(f) == {f"{folder}/{p}" for p in (f"def/{name}.def", f"absorption/{name}.abs", f"script/{name}.script", "inputs.csv", "predictions.csv", "manifest.json", "README_SCAPS.txt")}
     m = json.loads(f[f"{folder}/manifest.json"])
     for path, digest in m["sha256"].items():
         assert hashlib.sha256(f[f"{folder}/{path}"]).hexdigest() == digest
-    device = f[f"{folder}/device/{name}.def"].decode("latin1")
+    device = f[f"{folder}/def/{name}.def"].decode("latin1")
     assert re.findall(r"[^\\/\s]+\.abs", device[device.index("convergence"):]) == [f"{name}.abs"]                  # the only absorption file it needs is in the package
     assert m["verification"]["status"] == {"Generated": True, "Structurally checked": True, "Loaded in SCAPS": False, "Simulated in SCAPS": False, "Experimentally validated": False}
     assert all(m["verification"]["structural_checks"].values()) and m["prediction_domain"]["class"] == "In domain" and m["model"]["source_md5"] == model.source_md5
@@ -77,6 +77,8 @@ def test_package_is_complete_and_consistent(model):
     assert all(float(values[p.key]) == config.inputs[p.key] == m["inputs"][p.key]["value"] for p in PARAMETERS)          # full precision everywhere
     predicted = pd.read_csv(io.BytesIO(f[f"{folder}/predictions.csv"])).set_index("Column").Value
     assert predicted[REBUILT] == pytest.approx(result.outputs[REBUILT]) and predicted[DIRECT] == pytest.approx(result.outputs[DIRECT])
+    readme = f[f"{folder}/README_SCAPS.txt"].decode()
+    assert "absorption set to internal SCAPS model" in readme and {n.split("/")[1] for n in f if n.count("/") == 2} == {"def", "absorption", "script"}      # folder names of SCAPS
     everything = b"\n".join(f.values()).decode("latin1")
     assert not re.search(r"[A-Z]:[\\/]|Users|/home/", everything)                                                          # no path of a developer's computer
     assert scaps_export.package([(config, result)])[0] == data                                                            # the same cell, the same bytes

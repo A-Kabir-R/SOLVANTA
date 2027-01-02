@@ -88,7 +88,7 @@ def model_text(x, absorption_file, label):
         raise ExportError("The SCAPS template does not have two contacts and three layers.")
     head, back, absorber, buffer, window, front = parts
     note = (f"> {label}\n> Written by SOLVANTA in the syntax of the template above. Not saved, loaded or run by SCAPS.\n"
-            f"> Needs the absorption file {absorption_file}\n")
+            f"> First copy {absorption_file} into the folder 'absorption' of SCAPS. Without it SCAPS continues with another absorption.\n")
     head = re.sub(r"(?s)> Externally authored.*?(?=\nconvergence)", lambda m: note, head)
     back = _replace(back, r"^(Fi_m : ).*$", f"{d.Back_workfunction_eV:10.6f} [eV]")
     a = _replace(absorber, r"^(name : ).*$", "CdSeTe absorber")
@@ -162,30 +162,38 @@ def _same_skeleton(text):
 
 SCRIPT = ("clear all", "clear actions", "load definitionfile {name}.def", "action workingpoint.temperature 300", "action light", f"action spectrumfile {SPECTRUM}",
           "action iv.doiv", "action iv.startV 0.0", "action iv.stopV 1.3", "action iv.increment 0.02", "action iv.stopafterVoc", "calculate singleshot", "save results.iv {name}.iv")
+# The folders have the names of the SCAPS folders, so they can be copied into the installation as they are.
 README = """SCAPS package written by SOLVANTA
 Candidate {id}: {name}
 Origin: {origin}
 
 STATUS
 {status}
-These files were never loaded or run in SCAPS. The values in predictions.csv come from a machine-learning model, not from SCAPS.
+This package was not loaded or run in SCAPS. Another package of the same form was: SCAPS 3.3.09, 2 January 2027, all values arrived correctly.
+The values in predictions.csv come from a machine-learning model, not from SCAPS.
 Prediction domain: {domain}
 
 FILES
-device/{file}.def            cell model in the syntax of {version}
+def/{file}.def               cell model in the syntax of {version}
 absorption/{file}.abs        absorption of the CdSeTe layer (wavelength in nm, absorption in 1/m)
-script/{file}.script         the same commands that ran the training simulations (optional, not executed)
+script/{file}.script         the same commands that ran the training simulations (optional)
 inputs.csv                   the 12 inputs and the quantities derived from them
 predictions.csv              predicted Voc, Jsc, FF and PCE, with intervals
 manifest.json                the same information for programs, with checksums
 
-HOW TO CHECK THIS CONFIGURATION IN SCAPS
+HOW TO RUN THIS CONFIGURATION IN SCAPS
 1. Extract the package. Do not rename the files: the .def file finds the .abs file by its name.
-2. Copy {file}.def into the folder 'def' and {file}.abs into the folder 'absorption' of your SCAPS installation.
-3. Start SCAPS, choose 'Set problem', then 'load', and open {file}.def. SCAPS must not report an unknown absorption file.
+2. Copy the folders def, absorption and script of this package into your SCAPS folder, where folders with the same names exist.
+   Windows may ask for permission. Nothing of SCAPS is replaced.
+3. Start SCAPS, choose 'Set problem', then 'load', and open {file}.def from the folder def of SCAPS.
 4. Compare the layer values with inputs.csv. Temperature 300 K, illumination on, spectrum '{spectrum}'.
-5. Calculate the I-V curve from 0 V in steps of 0.02 V until Voc. Or copy the script into the folder 'script' and run it.
+5. Calculate the I-V curve from 0 V in steps of 0.02 V until Voc. Or run {file}.script, which does steps 3 to 5.
 6. Compare Voc, Jsc, FF and eta with predictions.csv. Typical differences inside the trained ranges: 0.013 V, 0.39 mA/cm2, 1.3 points, 0.23 points.
+
+IMPORTANT: THE .abs FILE HAS TO BE IN THE SCAPS FOLDER FIRST
+SCAPS looks for it only in its own folder 'absorption', not next to the .def file. If it is missing, SCAPS reports
+"absorption file ... not found; absorption set to internal SCAPS model" and CONTINUES with another absorption.
+The results then look normal but belong to another cell. Copy the file, load the .def file again and calculate again.
 
 WHAT THE MODEL ASSUMES
 - Back contact / p-CdSeTe / 50 nm ZnO / 500 nm FTO. Light enters through the FTO. Shunt resistance 2,000 Ohm.cm2.
@@ -211,7 +219,7 @@ def files(config, result):
     if not all(ok for _, ok in checks):
         raise ExportError("Structural check failed: " + "; ".join(t for t, ok in checks if not ok))
     windows = lambda t: t.replace("\r\n", "\n").replace("\n", "\r\n").encode("latin1")
-    out = {f"device/{name}.def": windows(text), f"absorption/{name}.abs": windows(absorption),
+    out = {f"def/{name}.def": windows(text), f"absorption/{name}.abs": windows(absorption),
            f"script/{name}.script": windows("\n".join(SCRIPT).format(name=name) + "\n"), **parameter_files(config, result)}
     manifest = {**result.facts(), "scaps": {"target_version": SCAPS_VERSION, "template": TEMPLATE.name, "template_sha256": hashlib.sha256(TEMPLATE.read_bytes()).hexdigest(),
                 "reference_absorption": "CdTe, S. Adachi, as delivered with SCAPS", "reference_sha256": hashlib.sha256(REFERENCE.read_bytes()).hexdigest(),

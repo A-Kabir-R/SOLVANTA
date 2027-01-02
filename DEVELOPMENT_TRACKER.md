@@ -1,6 +1,6 @@
 # Development tracker
 
-State: 2 January 2027. Scope: enhancement of the existing application (commit d381d04). The trained model, the datasets and the SCAPS files of the research project were only read. Nothing was trained, no SCAPS simulation was run, no data were generated except extra predictions of the existing model.
+State: 2 January 2027. Scope: enhancement of the existing application (commit d381d04). The trained model, the datasets and the SCAPS files of the research project were only read. Nothing was trained, one exported cell was run in SCAPS at the user's request, no data were generated except extra predictions of the existing model.
 
 **Status words:** *Completed and verified* (tests and a check in the running application), *Implemented but partially verified*, *Partially implemented*, *Blocked by missing artifacts*, *Deferred*.
 
@@ -16,7 +16,7 @@ State: 2 January 2027. Scope: enhancement of the existing application (commit d3
 | F06 | Two inputs | Missing | Every pair: map, contours, 3D surface, maximum and best design marked, unsupported area left empty | Completed and verified | Grid of 21 x 21 |
 | F07 | Three films | Missing | Presets, same electrical conditions for all films, sweeps, paired differences, crossovers | Completed and verified | C-104 thickness is provisional; no electrical values were measured |
 | F08 | Conservative and robust designs | Missing | Highest lower bound; 128 designs under up to 64 common scenarios with mean, percentiles, worst case, spread; Pareto choice | Completed and verified | Scenario ranges are assumptions, not probabilities |
-| F09 | SCAPS export | Missing | `.def`, `.abs`, script, tables, manifest, instructions | Implemented but partially verified | Structure checked; **never loaded or run in SCAPS** |
+| F09 | SCAPS export | Missing | `.def`, `.abs`, script, tables, manifest, instructions | Completed and verified | One package was run in SCAPS, the others are checked for structure |
 | F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 168 tests | Completed and verified | |
 | F11 | Interface | Three steps, one long result page | Eight sections by question, three extra pages, phone layout | Completed and verified | Checked locally in Edge at 1280 and 390 px, not on the public server |
 | F12 | Transparency | README only | Page *Model and Limits* with numbers calculated from the data, README, user guide | Completed and verified | |
@@ -24,11 +24,11 @@ State: 2 January 2027. Scope: enhancement of the existing application (commit d3
 | F14 | One study, automatic analyses | Missing | One study object keeps settings and results; each section is calculated when it is opened | Completed and verified | |
 | F15 | Validation and benchmarks | Two tables in the README | Errors per data group from existing SCAPS results, with sample counts, MAE, RMSE, R2, bias, role of each group | Partially implemented | **No specification was supplied.** Missing requirements have to be added |
 | F16 | Scenarios and film ranking | Missing | 3 to 5 values of any second input, conditional optimum, crossovers, selenium analysis, split of PCE differences, matching SCAPS points | Completed and verified | SCAPS points exist only for matching conditions |
-| F17 | SCAPS package for a candidate | Missing | From every recommended, Pareto, single, film or collected configuration, with identity and checksums | Implemented but partially verified | As F09 |
+| F17 | SCAPS package for a candidate | Missing | From every recommended, Pareto, single, film or collected configuration, with identity and checksums | Completed and verified | As F09 |
 | F18 | Explained alternatives | Up to four, without reasons | Roles, numeric reasons, trade-offs, domain, comparison of all inputs | Completed and verified | Best of the evaluated candidates, not a proven optimum |
 | F19 | Usability of analyses | | Question as heading, *How to read this*, observations with numbers, downloads | Completed and verified | No test with independent users |
 | F20 | Independent review | | Section 3 of this file | Completed and verified | |
-| F21 | Export from every analysis | Missing | Inspector in every section and one SCAPS collection | Implemented but partially verified | As F09 |
+| F21 | Export from every analysis | Missing | Inspector in every section and one SCAPS collection | Completed and verified | As F09 |
 
 The report correction (`Final_Report.pdf` of folder 07: sensible units for training, inference and file size) is recorded in section 7.
 
@@ -57,6 +57,7 @@ The report correction (`Final_Report.pdf` of folder 07: sensible units for train
 | High, found during this work | Average curves lost configurations where their current is zero, so poor regions looked too good | Best thickness came out as 2.47 um at every lifetime. With a fixed population: 0.18 um at 0.03 ns, 2.47 um at 1.22 ns, 2.85 um at 50 ns | Same configurations at all points of a curve, of all scenario curves and of a map |
 | Medium, found during this work | Different numbers of configurations fit the band-gap limits at the ends of the range, which bent the curve | Jump at the ends of the band-gap curve | Changes are averaged from point to point (accumulated local effects) |
 | Medium | Predictions had no error estimate | | F02 |
+| High, found in the SCAPS run | Without the `.abs` file in its own folder, SCAPS reports an error and continues with an internal absorption model | PCE 23.25% instead of 23.53% for the same cell | Package folders have the names of the SCAPS folders (`def` instead of `device`); warning in the package, the application and the guide |
 | Low | Tolerance of the block test had no basis | Terms of up to 1.9 million are summed for FF; rounding of 1e-10 is normal | Limit from machine precision, and an upper limit for that limit |
 | Low | Page 1 of the PDF report was nearly empty; on phones the candidate table, legends and the interval plot were cut | Screenshots | Order and layout changed |
 
@@ -112,6 +113,7 @@ Cells that are physically impossible or whose absorption file cannot be built ar
 | Predictions against the original scikit-learn model, 300 rows | Largest difference below 1e-9 |
 | Standard deviations against the same model, 300 rows | Relative difference 4e-12 |
 | Exported SCAPS models against all originals | 3,395 `.def` and 3,395 `.abs` files identical except for comment lines |
+| Package of candidate 4,843 in SCAPS 3.3.09, at the user's request | All values loaded correctly. SCAPS 0.953 V, 29.80 mA/cm2, 82.8%, PCE 23.5%; predicted 0.941 V, 29.60 mA/cm2, 82.2%, 22.9%. All inside the 90% intervals |
 | Coverage of the 90% interval, 996 cells | Voc 87%, Jsc 88%, FF 92%, direct PCE 93%, rebuilt PCE 90% |
 | Sobol indices, interactions, Shapley values | Agree with the exact values of known functions |
 | Film crossover C-103 and C-105 | Predicted at 2.9 ns. SCAPS: C-105 leads at 0.3 and 2 ns, C-103 at 10 ns |
@@ -126,14 +128,14 @@ Cells that are physically impossible or whose absorption file cannot be built ar
 | Point | Needed |
 |---|---|
 | F15 has no specification | The missing text |
-| Exported models were never opened in SCAPS | Load one package, for example `docs/examples`, and compare it with `predictions.csv` |
+| Only one exported model was run in SCAPS | A few more, for example cells at the edges of the ranges |
 | C-104 thickness: 390 or 290 nm | Original record |
 | Optical gaps of C-104 and C-105 are swapped between two tables of the project report | Original Tauc evaluation |
 | Lifetime, doping and mobility of the films | Measurements (TRPL, Hall) |
 | Relation between selenium and lifetime | Measurements on films with different composition |
 | Public deployment with the new packages (Plotly, vl-convert) | A test on Streamlit Cloud after the push |
 
-**Useful next steps:** check one exported model in SCAPS; measure the lifetime first, since it causes the largest share of the variation; let one or two colleagues try the sections.
+**Useful next steps:** measure the lifetime first, since it causes the largest share of the variation; let one or two colleagues try the sections.
 
 ## 9. Changelog
 

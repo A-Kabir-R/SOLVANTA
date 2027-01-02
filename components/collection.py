@@ -68,9 +68,11 @@ def _download(results):
 def _guide():
     with st.expander("How to use the files in SCAPS"):
         st.markdown("""1. Unzip the package. Use SCAPS 3.3.09 or a compatible version.
-2. Copy the `.def` file to the `def` folder of SCAPS and the `.abs` file to the `absorption` folder. The `.def` file refers to the `.abs` file by name, so do not rename one without the other.
+2. Copy its folders `def`, `absorption` and `script` into your SCAPS folder, where folders with the same names exist. Do not rename the files.
 3. In SCAPS, open **Set problem**, then **Load**, and choose the `.def` file. Check thickness, band gap and absorption file of the CdSeTe layer.
 4. Use the AM1.5G 1 sun spectrum at 300 K, as in the training data. The front transmission is already in the `.def` file: do not enter it again as a filter.
 5. Run the I-V calculation and compare Voc, Jsc, FF and efficiency with `predictions.csv`.
 
-The files were written by this application and checked for structure. They were not opened in SCAPS here, so a problem while loading is possible. Please check the first one before you run many.""")
+**The `.abs` file has to be in the SCAPS folder first.** SCAPS looks for it only in its own folder `absorption`. If it is missing, SCAPS reports *absorption file not found; absorption set to internal SCAPS model* and continues. The result then looks normal but belongs to another cell.
+
+The files are checked for structure when you download them. One package was also loaded and run in SCAPS 3.3.09 (2 January 2027): all values arrived correctly, and SCAPS gave 23.5% PCE against 22.9% predicted, inside the 90% interval.""")

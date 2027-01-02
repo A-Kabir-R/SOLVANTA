@@ -88,7 +88,7 @@ def actions(result, key):
         else:
             package_button([result], result.config.id, key=key)
         st.download_button("All values (JSON)", lambda: facts_json(result), f"solvanta_{result.config.id}.json", "application/json", on_click="ignore", key=f"json_{key}", type="tertiary")
-    st.caption("The SCAPS files are generated and checked for structure. They were never loaded or run in SCAPS.")
+    st.caption("Copy the `.abs` file into the `absorption` folder of SCAPS **before** you load the `.def` file. Without it, SCAPS continues with another absorption and the result is wrong. This package was checked for structure, not run in SCAPS.")
 
 
 def inspect(run, model, configs, key, title="Inspect and export a configuration", expanded=False):

@@ -84,7 +84,7 @@ The model's own order is different (`Thickness_um` first) and is applied inside 
 - **Common high-performing configuration.** Reported only if a candidate reaches at least 90% of the individual maximum in every selected objective. The 90% is a convention, set in `src/optimisation.py`.
 - **Recommended candidates.** Best of each objective, best balance, most conservative (highest lower bound of the 90% interval), most tolerant (keeps its PCE best when all inputs deviate by up to 10% of their range) and up to four clearly different Pareto-optimal trade-offs. A candidate with several roles is listed once.
 - **Average curves and maps** use the same configurations at every point. Without this rule, cells whose current falls to zero would drop out exactly where they are poor, and the curve would look too good there.
-- **SCAPS export.** The `.def` and `.abs` files follow the equations and the template of the training simulations. The writer reproduces all 3,395 original model files. Exported files are checked for structure but were never loaded or run in SCAPS. Example: [docs/examples](docs/examples/SCAPS_package_film_C-105.zip).
+- **SCAPS export.** The `.def` and `.abs` files follow the equations and the template of the training simulations. The writer reproduces all 3,395 original model files. Exported files are checked for structure. One was also loaded and run in SCAPS 3.3.09 (23.5% PCE against 22.9% predicted). Copy the `.abs` file into the `absorption` folder of SCAPS before you load the `.def` file, otherwise SCAPS continues with another absorption. Example: [docs/examples](docs/examples/SCAPS_package_film_C-105.zip).
 
 More about every method: page *Model and Limits*, and [DEVELOPMENT_TRACKER.md](DEVELOPMENT_TRACKER.md).
 
