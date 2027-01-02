@@ -2,7 +2,7 @@
 import streamlit as st
 
 from components import ui
-from src import analysis, charts, exporting
+from src import analysis, charts, explain_export, exporting
 from src import influence as inf
 from src.parameters import OUTPUT_BY_KEY, REBUILT, TARGETS
 
@@ -15,11 +15,14 @@ def downloads(run):
             st.download_button("Best configurations (CSV)", lambda: exporting.best_csv(run), f"{stamp}_best.csv", "text/csv", on_click="ignore")
         st.download_button("All predictions (CSV)", lambda: exporting.all_csv(run), f"{stamp}_all.csv", "text/csv", on_click="ignore")
         st.download_button("Report (PDF)", lambda: exporting.pdf_report(run), f"{stamp}_report.pdf", "application/pdf", on_click="ignore")
+        if run.optimum is not None:
+            st.download_button("Selection explained (PDF)", lambda: explain_export.selection_pdf(run), f"{stamp}_selection.pdf", "application/pdf", on_click="ignore")
+            st.download_button("Selection explained (JSON)", lambda: explain_export.selection_json(run), f"{stamp}_selection.json", "application/json", on_click="ignore")
     st.caption("Every file includes the ranges, units, seed, objectives and timing of this run.")
     if run.optimum is None:
         return
     st.subheader("Complete study", anchor=False)
-    st.markdown("One ZIP file with all tables, the main figures, the report and a description of every method: candidates, recommended and Pareto-optimal designs, statistics, correlations, variance shares, interactions, SHAP values, "
+    st.markdown("One ZIP file with all tables, the main figures, the report and a description of every method: candidates, recommended and Pareto-optimal designs, how each one was selected, statistics, correlations, variance shares, interactions, SHAP values, "
                 "average and single response curves, and the maps you have opened.")
     figures = st.checkbox("Include figures (PNG, 300 dpi, and SVG)", value=True, key=ui.key(run, "zip_figures"), persist_state="session")
     if st.button("Prepare the complete study", key=ui.key(run, "prepare_zip"), icon=":material/folder_zip:"):

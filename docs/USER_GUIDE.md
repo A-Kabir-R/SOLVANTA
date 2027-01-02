@@ -16,6 +16,7 @@ If a range leaves the trained ranges, a warning appears. Candidates beyond are e
 |---|---|---|
 | Which cell should I consider first? | Best designs | The card on top. Its 90% interval says how far SCAPS may be from the prediction. |
 | Which cell is best for one output? | Best designs | The table **Objective-specific best designs**. Bold green is the highest value found. |
+| Why was this cell selected, and not another one? | Best designs | The names with ⓘ. A window explains the rule in words; **Detailed calculation** shows every step with your numbers. |
 | What do I gain and lose with another one? | Best designs | The cards under **Alternative designs: gains and sacrifices**. Every number is the difference from the reference. |
 | Is a good cell rare in my ranges? | Distribution | Distance between the median and the best candidate |
 | Which input should I measure or control first? | Influence | The longest bar. The dark tick is the effect of the input alone; the rest needs other inputs. |

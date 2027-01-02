@@ -2,11 +2,15 @@
 from unittest.mock import patch
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, settings
 from streamlit.testing.v1 import AppTest
+from views import click as press
+from views import opened
 
+from src import explain
 from src.alternatives import changes, designs, trades
 from src.parameters import REBUILT
+from src.pipeline import run_optimisation
 
 
 def click(app, key):
@@ -107,8 +111,8 @@ def test_designs_and_alternatives_are_separate_and_can_be_exported(app):
     click(app, "evaluate")
     run = app.session_state["run"]
     html = [str(getattr(e, "body", "")) for e in app.main]
-    table = next(h for h in html if "results designs" in h)
-    assert "Alternative" not in table and table.count("<i>Reference</i>") == 1 and all(f"{c.row + 1:,}" in table for c in designs(run))
+    cells = " ".join(h for h in html if 'class="value' in h)
+    assert cells.count("<small>Candidate</small>") == len(designs(run)) and all(f"<small>Candidate</small>{c.row + 1:,}<" in cells for c in designs(run)) and sum("Reference</i>" in h for h in html) == 1
     for c in trades(run):
         card = next(h for h in html if f"Candidate {c.row + 1:,}" in h and "Performance gains" in h)
         assert c.text in card and f"{run.outputs[REBUILT].iloc[c.row]:.2f}%" in card and "Performance sacrifices" in card and all(x.signed in card for x in changes(run, c.row) if x.kind != "same")
@@ -117,6 +121,22 @@ def test_designs_and_alternatives_are_separate_and_can_be_exported(app):
     assert len(app.session_state["collection"]) == 1 and widget(app.button, f"collect_{first.row}_{run.id}").disabled
     click(app, f"open_{first.row}_{run.id}")
     assert not app.exception and any(first.title in m.value for m in app.markdown) and any(b.key == f"zip_alternative_{first.row}_{run.id}" for b in app.get("download_button"))
+
+
+def test_every_strategy_explains_itself_in_a_window(model):
+    study = run_optimisation(settings(count=1_500, seed=9), model)
+    a = opened(study)
+    text = lambda: " ".join(m.value for m in a.markdown)                  # a window is not part of a.main
+    offered = {b.key.removeprefix("why_").removesuffix(f"_{study.id}"): b for b in a.button if b.key and b.key.startswith("why_")}
+    assert list(offered) == [explain.key_of(r) for c in designs(study) for r, _ in c.roles] + ["alternatives", "pareto"] and all(b.help for b in offered.values())       # one action for each role
+    for key in offered:
+        press(a, f"why_{key}_{study.id}")
+        e, page = explain.explain(study, key), text()
+        assert e.meaning in page and e.useful in page and "Step 1" not in page                          # the calculation stays closed
+        a.session_state[f"steps_{key}_{study.id}"] = True
+        press(a, f"why_{key}_{study.id}")
+        page = text()
+        assert all(f"Step {n}: {title}" in page for n, (title, _) in enumerate(e.steps, 1)) and len(a.latex) >= 1
 
 
 def test_no_objective_blocks_the_run(app):

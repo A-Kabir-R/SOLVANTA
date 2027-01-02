@@ -48,7 +48,7 @@ Three pages work without a study: **Single Prediction** (one cell), **SCAPS Coll
 |---|---|
 | ![Response](docs/screenshots/response.png) | ![Materials](docs/screenshots/materials.png) |
 
-More: [user guide](docs/USER_GUIDE.md), [results](docs/screenshots/results.png), [best designs and alternatives](docs/screenshots/designs.png), [influence](docs/screenshots/influence.png), [SCAPS collection](docs/screenshots/collection.png), [parameters](docs/screenshots/parameters.png), [objectives](docs/screenshots/objectives.png), [phone](docs/screenshots/phone.png).
+More: [user guide](docs/USER_GUIDE.md), [results](docs/screenshots/results.png), [best designs and alternatives](docs/screenshots/designs.png), [explained selection](docs/screenshots/explanation.png), [influence](docs/screenshots/influence.png), [SCAPS collection](docs/screenshots/collection.png), [parameters](docs/screenshots/parameters.png), [objectives](docs/screenshots/objectives.png), [phone](docs/screenshots/phone.png).
 
 ## Inputs
 
@@ -83,6 +83,7 @@ The model's own order is different (`Thickness_um` first) and is applied inside 
 - **Best balance.** The candidate whose largest shortfall from any individual maximum is smallest, in percent of that maximum. There are no weights.
 - **Common high-performing configuration.** Reported only if a candidate reaches at least 90% of the individual maximum in every selected objective. The 90% is a convention, set in `src/optimisation.py`.
 - **Recommended candidates.** Best of each objective, best balance, most conservative (highest lower bound of the 90% interval), most tolerant (keeps its PCE best when all inputs deviate by up to 10% of their range) and up to four clearly different Pareto-optimal alternatives. A candidate with several roles is listed once. The alternatives have their own cards with gains and sacrifices against the reference, calculated from unrounded predictions. Their titles are written from these numbers; the words and limits are in `src/alternatives.py`.
+- **Every selection is explained.** Each name with ⓘ opens its rule, equations, calculation with the numbers of the study, competing candidates and limits. The explanations (`src/explain.py`) read the intermediate values that the selection itself kept, so the two cannot differ. Files: one PDF and one JSON for all strategies, and a CSV with each ranking.
 - **Average curves and maps** use the same configurations at every point. Without this rule, cells whose current falls to zero would drop out exactly where they are poor, and the curve would look too good there.
 - **SCAPS export.** The `.def` and `.abs` files follow the equations and the template of the training simulations. The writer reproduces all 3,395 original model files. Exported files are checked for structure. One was also loaded and run in SCAPS 3.3.09 (23.5% PCE against 22.9% predicted). Copy the `.abs` file into the `absorption` folder of SCAPS before you load the `.def` file, otherwise SCAPS continues with another absorption. Example: [docs/examples](docs/examples/SCAPS_package_film_C-105.zip).
 

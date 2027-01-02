@@ -10,10 +10,11 @@ from .analysis import Unavailable
 from .formatting import output_with_unit
 from .optimisation import ALTERNATIVE_FLOOR
 from .parameters import DIRECT, OUTPUT_BY_KEY, REBUILT, TARGETS
-from .robust import TOLERANCE_STEP, tolerance
-from .uncertainty import DEFAULT_LEVEL, available, highest_lower_bound
+from .robust import TOLERANCE_STEP, deviating
+from .uncertainty import DEFAULT_LEVEL, available, lower_bounds
 
 SHORTLIST = 100             # candidates whose tolerance is calculated
+COMPETITORS = 6             # best candidates that are kept for comparison
 
 # Words in the titles of the alternatives
 WORDS = {"Voc_V": "voltage", "Jsc_mAcm2": "current", "FF_pct": "fill factor", REBUILT: "efficiency", DIRECT: "efficiency"}
@@ -127,14 +128,15 @@ def _choices(run):
     for k, r in o.best.items():
         out = OUTPUT_BY_KEY[k]
         found.append((f"Best {out.symbol}", r, f"highest predicted {out.symbol} of all candidates considered, {output_with_unit(run.outputs[k].iloc[r], out)}", ""))
-    key, rows = main_metric(run), np.flatnonzero(run.eligible)
-    out = OUTPUT_BY_KEY[key]
+    out = OUTPUT_BY_KEY[main_metric(run)]
     if available(run.model):
-        r, bound, _ = highest_lower_bound(run.model, run.inputs, run.outputs, key, rows)
+        bounds = conservative(run)[0]
+        r, bound = int(bounds.Row[0]), float(bounds.Lower[0])
         found.append(("Most conservative", r, f"highest lower bound of the {DEFAULT_LEVEL:.0%} interval against SCAPS, {out.symbol} at least {output_with_unit(bound, out)}",
                       f"{DEFAULT_LEVEL:.0%} interval of {out.symbol} starts at {output_with_unit(bound, out)}"))
     try:
-        r, low = _most_tolerant(run, key, rows)
+        t = tolerant(run)
+        r, low = int(t.rows[t.low.argmax()]), float(t.low.max())
         found.append(("Most tolerant", r, f"{out.symbol} stays at or above {output_with_unit(low, out)} in 90% of the cases when all its inputs deviate together by up to {TOLERANCE_STEP:.0%} of their range",
                       f"{out.symbol} stays at or above {output_with_unit(low, out)} in 90% of deviating cases"))
     except Unavailable:
@@ -149,14 +151,18 @@ def _choices(run):
     return result + [Choice(f"Alternative {letter}: {text}", r, why, True) for letter, r, text in zip("ABCDEFGH", others, _titles([changes(run, r) for r in others]))]
 
 
-def _most_tolerant(run, key, rows):
-    """Checked for a shortlist: the best candidates in the main metric and the best Pareto candidates."""
-    value = run.outputs[key].to_numpy()
-    front = run.optimum.pareto
-    pick = np.unique(np.concatenate([rows[np.argsort(-value[rows], kind="stable")[:SHORTLIST]], front[np.argsort(-value[front], kind="stable")[:SHORTLIST // 2]]]).astype(int))
-    low = tolerance(run, pick, key)
-    i = int(low.argmax())
-    return int(pick[i]), float(low[i])
+def conservative(run):
+    """Candidates with the highest lower bounds of the main metric, best first, and how many were checked."""
+    return run.remember("conservative", lambda: lower_bounds(run.model, run.inputs, run.outputs, main_metric(run), np.flatnonzero(run.eligible), top=COMPETITORS))
+
+
+def tolerant(run):
+    """Deviating scenarios of a shortlist: the best candidates in the main metric and the best Pareto candidates."""
+    def calculate():
+        key, rows, front = main_metric(run), np.flatnonzero(run.eligible), run.optimum.pareto
+        value = run.outputs[key].to_numpy()
+        return deviating(run, np.unique(np.concatenate([rows[np.argsort(-value[rows], kind="stable")[:SHORTLIST]], front[np.argsort(-value[front], kind="stable")[:SHORTLIST // 2]]]).astype(int)), key)
+    return run.remember("tolerant", calculate)
 
 
 def _titles(every):

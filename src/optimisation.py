@@ -15,6 +15,20 @@ ALTERNATIVE_FLOOR = 25.0    # percent: alternatives that give up more than this 
 
 
 @dataclass
+class Record:
+    """What optimise() calculated on the way. The explanations read these values, so they cannot differ from the selection.
+    Candidates are given by their row number in the full table; the arrays have one row for each entry of 'rows'."""
+    rows: np.ndarray                            # candidates that may be recommended
+    values: np.ndarray                          # their predictions, one column per objective
+    top: np.ndarray                             # highest value of each objective
+    gap: np.ndarray                             # shortfall from that value in percent
+    worst: np.ndarray                           # largest shortfall of each candidate: the balance score
+    total: np.ndarray                           # sum of its shortfalls: decides ties
+    stages: dict = field(default_factory=dict)  # {filter for alternatives: rows left after it}
+    rounds: list = field(default_factory=list)  # [(chosen row, distance, nearest row already shown, runner-up row or None, its distance)]
+
+
+@dataclass
 class Optimum:
     objectives: list
     best: dict                                  # {objective: row number of its maximum}
@@ -24,6 +38,7 @@ class Optimum:
     common_count: int = 0                       # how many candidates are within COMMON_WITHIN of every maximum
     pareto: np.ndarray = field(default_factory=lambda: np.empty(0, int))
     alternatives: list = field(default_factory=list)
+    record: Record | None = field(default=None, repr=False)
 
 
 def pareto_rows(V):
@@ -56,13 +71,14 @@ def optimise(Y, objectives, eligible):
         raise ValueError("No candidate can be recommended.")
     V = Y[list(objectives)].to_numpy()[rows]
     out = Optimum(list(objectives), {k: int(rows[V[:, j].argmax()]) for j, k in enumerate(objectives)})
+    gap = shortfall_percent(V)
+    worst, total = gap.max(1), gap.sum(1)
+    out.record = record = Record(rows, V, V.max(0), gap, worst, total)
     if len(objectives) == 1:
         return out
 
-    gap = shortfall_percent(V)
-    worst = gap.max(1)
     front = pareto_rows(V)
-    pick = front[np.lexsort((gap[front].sum(1), worst[front]))[0]]
+    pick = front[np.lexsort((total[front], worst[front]))[0]]
     out.balanced, out.pareto = int(rows[pick]), rows[front]
     out.shortfall = dict(zip(objectives, gap[pick].tolist()))
     out.common_count = int((worst <= COMMON_WITHIN).sum())
@@ -70,10 +86,16 @@ def optimise(Y, objectives, eligible):
 
     shown = [pick] + [int(V[:, j].argmax()) for j in range(len(objectives))]
     error = np.array([OUTPUT_BY_KEY[k].typical_error for k in objectives])      # a smaller gain than this is not a real trade-off
-    pool = [i for i in front if worst[i] <= ALTERNATIVE_FLOOR and i not in shown and (V[i] - V[pick] > error).any()]
+    within = [i for i in front if worst[i] <= ALTERNATIVE_FLOOR]
+    other = [i for i in within if i not in shown]
+    pool = [i for i in other if (V[i] - V[pick] > error).any()]
+    record.stages = {"pareto": rows[front], "floor": rows[within], "new": rows[other], "gain": rows[pool]}
     while pool and len(out.alternatives) < ALTERNATIVES:        # each time the one that differs most from everything already shown
-        distance = [np.linalg.norm(gap[shown] - gap[i], axis=1).min() for i in pool]
-        chosen = pool.pop(int(np.argmax(distance)))
+        apart = [np.linalg.norm(gap[shown] - gap[i], axis=1) for i in pool]
+        distance = [d.min() for d in apart]
+        best, *more = np.argsort(-np.array(distance), kind="stable")
+        record.rounds.append((int(rows[pool[best]]), float(distance[best]), int(rows[shown[int(apart[best].argmin())]]), *((int(rows[pool[more[0]]]), float(distance[more[0]])) if more else (None, None))))
+        chosen = pool.pop(int(best))
         shown.append(chosen)
         out.alternatives.append(int(rows[chosen]))
     out.alternatives.sort(key=lambda r: Y[list(objectives)[-1]].iloc[r], reverse=True)

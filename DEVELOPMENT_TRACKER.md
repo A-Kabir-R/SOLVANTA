@@ -17,16 +17,16 @@ State: 2 January 2027. Scope: enhancement of the existing application (commit d3
 | F07 | Three films | Missing | Presets, same electrical conditions for all films, sweeps, paired differences, crossovers | Completed and verified | C-104 thickness is provisional; no electrical values were measured |
 | F08 | Conservative and robust designs | Missing | Highest lower bound; 128 designs under up to 64 common scenarios with mean, percentiles, worst case, spread; Pareto choice | Completed and verified | Scenario ranges are assumptions, not probabilities |
 | F09 | SCAPS export | Missing | `.def`, `.abs`, script, tables, manifest, instructions | Completed and verified | One package was run in SCAPS, the others are checked for structure |
-| F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 179 tests | Completed and verified | |
-| F11 | Interface | Three steps, one long result page | Eight sections by question, three extra pages, phone layout | Completed and verified | Checked locally in Edge at 1280 and 390 px, not on the public server |
+| F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 238 tests | Completed and verified | |
+| F11 | Interface | Three steps, one long result page | Eight sections by question, three extra pages, phone layout. Refined: every selection opens an explanation in a window | Completed and verified | Checked locally in Edge at 1280 and 390 px, not on the public server |
 | F12 | Transparency | README only | Page *Model and Limits* with numbers calculated from the data, README, user guide | Completed and verified | |
 | F13 | Not defined | | The source text has a section 13 (procedure) but no feature with this number | No requirement | |
 | F14 | One study, automatic analyses | Missing | One study object keeps settings and results; each section is calculated when it is opened | Completed and verified | |
 | F15 | Validation and benchmarks | Two tables in the README | Errors per data group from existing SCAPS results, with sample counts, MAE, RMSE, R2, bias, role of each group | Partially implemented | **No specification was supplied.** Missing requirements have to be added |
 | F16 | Scenarios and film ranking | Missing | 3 to 5 values of any second input, conditional optimum, crossovers, selenium analysis, split of PCE differences, matching SCAPS points | Completed and verified | SCAPS points exist only for matching conditions |
 | F17 | SCAPS package for a candidate | Missing | From every recommended, Pareto, single, film or collected configuration, with identity and checksums | Completed and verified | As F09 |
-| F18 | Explained alternatives | Up to four, without reasons | Roles, numeric reasons, trade-offs, domain, comparison of all inputs. Refined: a table of the best design for each objective, and separate cards for alternatives with descriptive titles, gains and sacrifices | Completed and verified | Best of the evaluated candidates, not a proven optimum |
-| F19 | Usability of analyses | | Refined: two-column cards, details and export in a window, shorter text on PCE in step 2. Question as heading, *How to read this*, observations with numbers, downloads | Completed and verified | No test with independent users |
+| F18 | Explained alternatives | Up to four, without reasons | Roles, numeric reasons, trade-offs, domain, comparison of all inputs. Refined: a table of the best design for each objective, and separate cards for alternatives with descriptive titles, gains and sacrifices. Every strategy is explained step by step with the numbers of the study | Completed and verified | Best of the evaluated candidates, not a proven optimum |
+| F19 | Usability of analyses | | Refined: concise table of best designs, explanations in two levels, two-column cards, details and export in a window, shorter text on PCE in step 2. Question as heading, *How to read this*, observations with numbers, downloads | Completed and verified | No test with independent users |
 | F20 | Independent review | | Section 3 of this file | Completed and verified | |
 | F21 | Export from every analysis | Missing | Inspector in every section and one SCAPS collection | Completed and verified | As F09 |
 
@@ -45,7 +45,7 @@ The report correction (`Final_Report.pdf` of folder 07: sensible units for train
 | F08 | `src/robust.py`, `components/reliability.py` | `test_films_robust_alternatives` |
 | F09, F17, F21 | `src/scaps_export.py`, `components/inspector.py`, `collection.py`, `assets/scaps/` | `test_configuration_and_scaps`, `test_pages` |
 | F12, F15 | `components/model_info.py`, `src/reference.py` | `test_films_robust_alternatives`, `test_pages` |
-| F18 | `src/alternatives.py`, `components/overview.py` | `test_films_robust_alternatives` |
+| F18 | `src/alternatives.py`, `src/explain.py`, `src/explain_export.py`, `components/overview.py`, `components/explanation.py` | `test_films_robust_alternatives`, `test_explain`, `test_app` |
 | F19 | `src/charts.py`, `src/findings.py`, `components/ui.py`, `downloads.py` | `test_views`, `test_views_of_special_studies`, `test_study_archive` |
 
 ## 3. Review findings
@@ -86,7 +86,7 @@ Open, not defects of the code: see section 8.
 | Figures on the result page | 1 scatter plot | Scatter; histograms or cumulative curves; correlation map; influence bars; SHAP dots, dependence and waterfall; curves for one input, all inputs and scenarios; interaction bars; map, contours, 3D; film curves, shares, distributions and split; intervals; robust designs; parity plots |
 | Controls | Axes of the plot, candidates to compare | One to five per section, each with a default that gives a complete result |
 | Downloads | 2 CSV, 1 PDF | These, a study ZIP, data and figure of every plot, prediction CSV, PDF and JSON, SCAPS packages |
-| Tests | 90 | 179 |
+| Tests | 90 | 238 |
 
 ## 6. SCAPS export by analysis
 
@@ -109,7 +109,7 @@ Cells that are physically impossible or whose absorption file cannot be built ar
 
 | Check | Result |
 |---|---|
-| Automated tests | 179 passed |
+| Automated tests | 238 passed |
 | Predictions against the original scikit-learn model, 300 rows | Largest difference below 1e-9 |
 | Standard deviations against the same model, 300 rows | Relative difference 4e-12 |
 | Exported SCAPS models against all originals | 3,395 `.def` and 3,395 `.abs` files identical except for comment lines |
@@ -135,6 +135,18 @@ Cells that are physically impossible or whose absorption file cannot be built ar
 | Relation between selenium and lifetime | Measurements on films with different composition |
 | Public deployment with the new packages (Plotly, vl-convert) | A test on Streamlit Cloud after the push |
 
+**Observations on the selection rules (2 January 2027).** Found while the explanations were written. None is a programming error, and the rules were not changed.
+
+| Rule | Observation | Measured | Possible change, needs a decision |
+|---|---|---|---|
+| Most tolerant | Deviations stop at the edge of a range, so a candidate near an edge deviates less | 12 studies of 5,000 candidates: the winner had 3.7 inputs near an edge, the shortlist 2.7. With mirrored deviations, 11 of 12 winners stay the same | Mirror the deviations at the edge |
+| Most tolerant | 32 scenarios give a rough percentile | With 512 scenarios, 10 of 12 winners stay the same. The 10th percentile changes by at most 0.2 points | More scenarios for the best candidates |
+| Most tolerant | The deviation is a share of the entered range, not a physical tolerance. On a logarithmic scale it is a factor: about 2 for the lifetime in the full range | | Own tolerance for each input, if measured values exist |
+| Most conservative | The 90% coverage was measured for typical cells, not for cells picked because their value is the highest | | Simulate several top candidates in SCAPS |
+| Best balance | With four objectives, PCE counts in addition to Voc, Jsc and FF, from which it is calculated | | Choose the objectives deliberately |
+| Pareto set | Differences far below the model error also count | | None, the filter for alternatives uses the model error |
+| All | In 10 of these 12 studies the most tolerant and in 9 the most conservative candidate is also the one with the best PCE, so the roles are not independent confirmations | | |
+
 **Useful next steps:** measure the lifetime first, since it causes the largest share of the variation; let one or two colleagues try the sections.
 
 ## 9. Changelog
@@ -149,3 +161,7 @@ Cells that are physically impossible or whose absorption file cannot be built ar
   - The efficiency in the table and the cards is the one used for ranking. The column ΔPCE was replaced by the gains and sacrifices.
   - Names such as "Trade-off for Jsc (2)" in the CSV and PDF files are now "Alternative B: Higher current with reduced fill factor".
   - Limit: the gains of an alternative are often smaller than the 90% interval of a single prediction. The words *moderately*, *slightly* and *strongly* follow fixed limits that are a convention.
+- **Refinement of F11, F18 and F19 (2 January 2027), explained selections:** an ⓘ beside every criterion opens a window with a quick explanation and the detailed calculation: best balance, each highest value, most conservative, most tolerant, Pareto set and alternatives.
+  - The engine keeps its intermediate values (`Optimum.record`, `conservative()`, `tolerant()`), and the explanations read them. In 13 studies all selections were identical to the version before.
+  - `test_explain` calculates every score, interval, percentile, filter and distance a second time in another way, for nine kinds of studies, ties, missing uncertainty and no eligible candidate.
+  - Files: `selection.pdf`, `selection.json` and the folder `tables/selection` in the study ZIP. The same files can be downloaded on their own.

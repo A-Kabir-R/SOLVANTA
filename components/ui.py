@@ -20,11 +20,10 @@ def minus(text):
 
 
 def html_table(head, body, css="results"):
-    """body: rows of (cells, row class). A cell is text or (text, class). The first cell can be (text, tag, [notes])."""
+    """body: rows of (cells, row class). A cell is text or (text, class)."""
     escape = lambda text: html_escape(minus(text))
     cell = lambda c, tag="td": f'<{tag}{" class=" + chr(34) + c[1] + chr(34) if isinstance(c, tuple) else ""}>{escape(str(c[0] if isinstance(c, tuple) else c))}</{tag}>'
-    first = lambda c: f'<b>{escape(c[0])}</b>{f"<i>{escape(c[1])}</i>" if c[1] else ""}{"".join(f"<small>{escape(n)}</small>" for n in c[2])}' if isinstance(c, tuple) else escape(str(c))
-    rows = "".join(f'<tr class="{k}"><th scope="row">{first(r[0])}</th>{"".join(cell(c) for c in r[1:])}</tr>' for r, k in body)
+    rows = "".join(f'<tr class="{k}"><th scope="row">{escape(str(r[0]))}</th>{"".join(cell(c) for c in r[1:])}</tr>' for r, k in body)
     st.html(f'<div class="scroll"><table class="{css}"><thead><tr>{"".join(f"<th scope=col>{escape(h)}</th>" for h in head)}</tr></thead><tbody>{rows}</tbody></table></div>')
 
 

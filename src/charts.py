@@ -131,12 +131,12 @@ def scatter(run, x, y, named, main, cloud=2_000, picked=None, height=400):
     return finish(alt.layer(*marks), height)
 
 
-def histogram(values, output, marks=(), height=230):
-    """marks: [(name, value)] drawn as lines."""
+def histogram(values, output, marks=(), height=230, title="Share of candidates (%)", zero=True):
+    """marks: [(name, value)] drawn as lines. zero: the horizontal axis may include zero."""
     counts, edges = np.histogram(values, bins=min(50, max(10, int(np.sqrt(len(values))))))
     t = pd.DataFrame({"From": edges[:-1], "To": edges[1:], "Share": 100 * counts / max(1, counts.sum())})
     bars = alt.Chart(t).mark_bar(color=TEAL, opacity=0.85, stroke=GROUND, strokeWidth=1).encode(
-        x=alt.X("From:Q", title=output_title(output), axis=alt.Axis(tickCount=7)), x2="To:Q", y=alt.Y("Share:Q", title="Share of candidates (%)", axis=alt.Axis(tickCount=4), scale=alt.Scale(zero=True)), y2=alt.datum(0),
+        x=alt.X("From:Q", title=output_title(output), axis=alt.Axis(tickCount=7), scale=alt.Scale() if zero else alt.Scale(zero=False, nice=False, padding=12)), x2="To:Q", y=alt.Y("Share:Q", title=title, axis=alt.Axis(tickCount=4), scale=alt.Scale(zero=True)), y2=alt.datum(0),
         tooltip=[alt.Tooltip("From:Q", format=".3f"), alt.Tooltip("To:Q", format=".3f"), alt.Tooltip("Share:Q", title="Share (%)", format=".2f")])
     lines = pd.DataFrame(marks, columns=["Name", "Value"])
     rules = alt.Chart(lines).mark_rule(strokeWidth=2).encode(x="Value:Q", color=alt.Color("Name:N", scale=alt.Scale(domain=[m[0] for m in marks], range=[INK, SUN][:len(marks)]), legend=alt.Legend(title=None, orient="top", symbolType="stroke", symbolStrokeWidth=3)),
@@ -298,6 +298,24 @@ def interval_plot(t, output):
     x = lambda f: alt.X(f, title=output_title(output), scale=alt.Scale(zero=False), axis=alt.Axis(tickCount=6))
     tip = ["Name:N", alt.Tooltip("Value:Q", format=".3f"), alt.Tooltip("Low:Q", format=".3f"), alt.Tooltip("High:Q", format=".3f")]
     return finish(alt.Chart(t).mark_rule(strokeWidth=3, color=TEAL, opacity=0.55).encode(x=x("Low:Q"), x2="High:Q", y=y, tooltip=tip) + alt.Chart(t).mark_point(size=90, filled=True, color=INK, opacity=1).encode(x=x("Value:Q"), y=y, tooltip=tip), 32 * len(t) + 20)
+
+
+def reached(t):
+    """How much of the highest value one candidate reaches. t: Output, Part (Reached or Shortfall), Percent."""
+    y = alt.Y("Output:N", sort=list(dict.fromkeys(t.Output)), title=None)
+    bars = alt.Chart(t).mark_bar(height=18, stroke=GROUND, strokeWidth=1.5).encode(
+        x=alt.X("Percent:Q", title="Percent of the highest value found", scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(tickCount=6)), y=y, order=alt.Order("Part:N"),
+        color=alt.Color("Part:N", scale=alt.Scale(domain=["Reached", "Shortfall"], range=[TEAL, SUN]), legend=alt.Legend(title=None, orient="top")), tooltip=["Output:N", "Part:N", alt.Tooltip("Percent:Q", format=".2f")])
+    text = alt.Chart(t[t.Part == "Reached"]).mark_text(align="right", dx=-6, color=INK, fontWeight="bold").encode(x="Percent:Q", y=y, text=alt.Text("Percent:Q", format=".1f"))
+    return finish(bars + text, 30 * t.Output.nunique() + 75)
+
+
+def scores(t, title):
+    """Score of the selected candidate and its competitors. t: Name, Score, Selected."""
+    y, t = alt.Y("Name:N", sort=list(t.Name), title=None), t.assign(Kind=np.where(t.Selected, "Selected", "Not selected"))
+    bars = alt.Chart(t).mark_bar(height=16).encode(x=alt.X("Score:Q", title=title, axis=alt.Axis(tickCount=6)), y=y, tooltip=["Name:N", alt.Tooltip("Score:Q", format=".4f"), "Kind:N"],
+                                                   color=alt.Color("Kind:N", scale=alt.Scale(domain=["Selected", "Not selected"], range=[TEAL, GREY]), legend=alt.Legend(title=None, orient="top")))
+    return finish(bars + alt.Chart(t).mark_text(align="left", dx=5, color=INK).encode(x="Score:Q", y=y, text=alt.Text("Score:Q", format=".2f")), 26 * len(t) + 75)
 
 
 def parity(t, output, height=360):

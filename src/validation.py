@@ -114,8 +114,14 @@ class Support:
 
 def physically_plausible(X, Y):
     """True for each prediction that respects basic physics and whose direct PCE agrees with Voc x Jsc x FF."""
+    return np.logical_and.reduce(list(physical_checks(X, Y).values()))
+
+
+def physical_checks(X, Y):
+    """{check: True for each prediction that passes it}"""
     gap = X[GAP].to_numpy()
     voc, jsc, ff, pce = (Y[o.key].to_numpy() for o in OUTPUTS)
     with np.errstate(invalid="ignore"):
-        return (np.isfinite(Y.to_numpy()).all(1) & (voc > 0) & (voc < gap) & (jsc > 0) & (jsc <= np.interp(gap, _GAP, _J_MAX))
-                & (ff > 0) & (ff < 90) & (pce >= 0) & (pce <= SQ_LIMIT) & (np.abs(pce - Y[REBUILT].to_numpy()) <= MAX_PCE_GAP))
+        return {"All predictions are finite numbers": np.isfinite(Y.to_numpy()).all(1), "Voc is positive and below the band gap": (voc > 0) & (voc < gap),
+                "Jsc is positive and at most the photon limit of the band gap": (jsc > 0) & (jsc <= np.interp(gap, _GAP, _J_MAX)), "FF is between 0 and 90%": (ff > 0) & (ff < 90),
+                f"PCE is between 0 and {SQ_LIMIT:g}%": (pce >= 0) & (pce <= SQ_LIMIT), f"Direct and rebuilt PCE differ by at most {MAX_PCE_GAP:g} points": np.abs(pce - Y[REBUILT].to_numpy()) <= MAX_PCE_GAP}

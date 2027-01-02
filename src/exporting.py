@@ -318,6 +318,9 @@ def study_tables(run):
         add(f"curves/individual_{k}.csv", single)
     for i, s in enumerate((v for v in run.cache.values() if isinstance(v, analysis.Surface)), 1):
         tables[f"maps/{i:02d}_{s.keys[0]}_{s.keys[1]}_{'average' if s.references > 1 else 'one_configuration'}.csv"] = s.table()
+    if run.optimum is not None:
+        from .explain_export import tables as selection
+        tables.update(selection(run))
     return tables, skipped
 
 
@@ -333,6 +336,10 @@ def study_zip(run, figures=()):
             z.writestr(f"figures/{name}", data)
         z.writestr("study.json", json.dumps({**methods(run), "not_available": skipped}, indent=1, ensure_ascii=False).encode("utf8"))
         z.writestr("report.pdf", pdf_report(run))
+        if run.optimum is not None:
+            from .explain_export import selection_json, selection_pdf
+            z.writestr("selection.json", selection_json(run))
+            z.writestr("selection.pdf", selection_pdf(run))
         z.writestr("README.txt", ("SOLVANTA study " + run.id + "\n\n" + "\n".join(f"- {n}" for n in caveats(run)) + "\n\nTables are in the units of the model (see study.json). Curves: average_* is the partial dependence, individual_* holds one curve for each "
                                   "reference configuration. Spreads between configurations are scenario variability, not prediction intervals.\n").encode("utf8"))
     return buffer.getvalue()

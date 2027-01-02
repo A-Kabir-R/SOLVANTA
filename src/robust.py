@@ -18,6 +18,7 @@ from .validation import classify, physically_plausible
 DESIGNS, SCENARIOS = 128, 64
 DEFAULT_DESIGN = ("Se_x", GAP, "Thickness_um")
 TOLERANCE_STEP = 0.10           # of the range of each input, for the tolerance of one candidate
+TOLERANCE_SCENARIOS, TOLERANCE_PERCENTILE = 32, 10
 
 # criterion: (name, unit, better when higher)
 CRITERIA = {"mean": ("Mean PCE", "%", True), "p10": ("10th percentile of PCE", "%", True), "worst": ("Lowest PCE", "%", True), "sd": ("Spread of PCE (standard deviation)", "points", False),
@@ -92,10 +93,40 @@ def evaluate(run, design_inputs, criteria=("mean", "p10"), designs=DESIGNS, scen
     return Robust(decide, uncertain, shown, conditions, T, front, chosen, criteria, left_out, designs * scenarios)
 
 
-def tolerance(run, rows, key, step=TOLERANCE_STEP, scenarios=32):
-    """10th percentile of output 'key' when all variable inputs of a candidate deviate together by up to 'step' of their range, for each row."""
-    space = supported_space(run)
-    shift = (2 * _sobol(len(space.variable), scenarios, run.settings.seed + 2) - 1) * step
+@dataclass
+class Deviating:
+    """Candidates whose variable inputs all deviate together. Every candidate gets the same relative deviations."""
+    rows: np.ndarray                # candidates
+    key: str                        # output that is judged
+    step: float                     # largest deviation as a share of the range
+    seed: int
+    space: object
+    unit: np.ndarray                # nominal position of each variable input in its range, 0 to 1
+    shift: np.ndarray               # deviations, scenarios x variable inputs
+    inputs: pd.DataFrame            # all scenarios of the first candidate, then of the second one, ...
+    outputs: pd.DataFrame
+    values: np.ndarray              # output 'key', candidates x scenarios
+
+    @property
+    def low(self):
+        return np.percentile(self.values, TOLERANCE_PERCENTILE, axis=1)
+
+    def of(self, row):
+        """(inputs, outputs) of the scenarios of one candidate."""
+        n, i = len(self.shift), int(np.flatnonzero(self.rows == row)[0])
+        return self.inputs.iloc[i * n:(i + 1) * n], self.outputs.iloc[i * n:(i + 1) * n]
+
+
+def deviating(run, rows, key, step=TOLERANCE_STEP, scenarios=TOLERANCE_SCENARIOS):
+    """Predictions when all variable inputs of a candidate deviate together by up to 'step' of their range. A deviation beyond the range stops at its edge."""
+    space, seed = supported_space(run), run.settings.seed + 2
+    shift = (2 * _sobol(len(space.variable), scenarios, seed) - 1) * step
     U = space.unit(run.inputs.iloc[rows])
     X = space.inputs(np.clip(U[:, None] + shift, 0, 1).reshape(-1, U.shape[1]))
-    return np.percentile(run.model.predict(X)[key].to_numpy().reshape(len(rows), scenarios), 10, axis=1)
+    Y = run.model.predict(X)
+    return Deviating(np.asarray(rows), key, step, seed, space, U, shift, X, Y, Y[key].to_numpy().reshape(len(rows), scenarios))
+
+
+def tolerance(run, rows, key, step=TOLERANCE_STEP, scenarios=TOLERANCE_SCENARIOS):
+    """10th percentile of output 'key' over the deviating scenarios, for each row."""
+    return deviating(run, rows, key, step, scenarios).low
