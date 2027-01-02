@@ -17,7 +17,7 @@ State: 2 January 2027. Scope: enhancement of the existing application (commit d3
 | F07 | Three films | Missing | Presets, same electrical conditions for all films, sweeps, paired differences, crossovers | Completed and verified | C-104 thickness is provisional; no electrical values were measured |
 | F08 | Conservative and robust designs | Missing | Highest lower bound; 128 designs under up to 64 common scenarios with mean, percentiles, worst case, spread; Pareto choice | Completed and verified | Scenario ranges are assumptions, not probabilities |
 | F09 | SCAPS export | Missing | `.def`, `.abs`, script, tables, manifest, instructions | Completed and verified | One package was run in SCAPS, the others are checked for structure |
-| F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 168 tests | Completed and verified | |
+| F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 179 tests | Completed and verified | |
 | F11 | Interface | Three steps, one long result page | Eight sections by question, three extra pages, phone layout | Completed and verified | Checked locally in Edge at 1280 and 390 px, not on the public server |
 | F12 | Transparency | README only | Page *Model and Limits* with numbers calculated from the data, README, user guide | Completed and verified | |
 | F13 | Not defined | | The source text has a section 13 (procedure) but no feature with this number | No requirement | |
@@ -25,8 +25,8 @@ State: 2 January 2027. Scope: enhancement of the existing application (commit d3
 | F15 | Validation and benchmarks | Two tables in the README | Errors per data group from existing SCAPS results, with sample counts, MAE, RMSE, R2, bias, role of each group | Partially implemented | **No specification was supplied.** Missing requirements have to be added |
 | F16 | Scenarios and film ranking | Missing | 3 to 5 values of any second input, conditional optimum, crossovers, selenium analysis, split of PCE differences, matching SCAPS points | Completed and verified | SCAPS points exist only for matching conditions |
 | F17 | SCAPS package for a candidate | Missing | From every recommended, Pareto, single, film or collected configuration, with identity and checksums | Completed and verified | As F09 |
-| F18 | Explained alternatives | Up to four, without reasons | Roles, numeric reasons, trade-offs, domain, comparison of all inputs | Completed and verified | Best of the evaluated candidates, not a proven optimum |
-| F19 | Usability of analyses | | Question as heading, *How to read this*, observations with numbers, downloads | Completed and verified | No test with independent users |
+| F18 | Explained alternatives | Up to four, without reasons | Roles, numeric reasons, trade-offs, domain, comparison of all inputs. Refined: a table of the best design for each objective, and separate cards for alternatives with descriptive titles, gains and sacrifices | Completed and verified | Best of the evaluated candidates, not a proven optimum |
+| F19 | Usability of analyses | | Refined: two-column cards, details and export in a window, shorter text on PCE in step 2. Question as heading, *How to read this*, observations with numbers, downloads | Completed and verified | No test with independent users |
 | F20 | Independent review | | Section 3 of this file | Completed and verified | |
 | F21 | Export from every analysis | Missing | Inspector in every section and one SCAPS collection | Completed and verified | As F09 |
 
@@ -86,7 +86,7 @@ Open, not defects of the code: see section 8.
 | Figures on the result page | 1 scatter plot | Scatter; histograms or cumulative curves; correlation map; influence bars; SHAP dots, dependence and waterfall; curves for one input, all inputs and scenarios; interaction bars; map, contours, 3D; film curves, shares, distributions and split; intervals; robust designs; parity plots |
 | Controls | Axes of the plot, candidates to compare | One to five per section, each with a default that gives a complete result |
 | Downloads | 2 CSV, 1 PDF | These, a study ZIP, data and figure of every plot, prediction CSV, PDF and JSON, SCAPS packages |
-| Tests | 90 | 168 |
+| Tests | 90 | 179 |
 
 ## 6. SCAPS export by analysis
 
@@ -109,7 +109,7 @@ Cells that are physically impossible or whose absorption file cannot be built ar
 
 | Check | Result |
 |---|---|
-| Automated tests | 168 passed |
+| Automated tests | 179 passed |
 | Predictions against the original scikit-learn model, 300 rows | Largest difference below 1e-9 |
 | Standard deviations against the same model, 300 rows | Relative difference 4e-12 |
 | Exported SCAPS models against all originals | 3,395 `.def` and 3,395 `.abs` files identical except for comment lines |
@@ -143,3 +143,9 @@ Cells that are physically impossible or whose absorption file cannot be built ar
 - **Changed:** rebuilt PCE for ranking; objective key `PCE_from_Voc_Jsc_FF_pct`; doping beyond the range never recommended; CSV files have more columns (intervals, domain, difference between both PCE values); order of the PDF report.
 - **Removed:** `components/results_display.py` and `docs/screenshots/comparison.png`, replaced by the new sections and pictures.
 - **Dependencies:** `plotly` 7.3.0, `vl-convert-python` 1.9.0.post1.
+- **Refinement of F18 and F19 (2 January 2027):** the selection is unchanged. In 13 studies (different seeds, counts and objectives) the reference, the Pareto set, the alternatives and the reasons were identical to the version before.
+  - One rule for all differences, on the screen and in the PDF report: unrounded alternative minus unrounded reference. *Unchanged* means zero at the precision of the result table (1 mV, 0.01 mA/cm², 0.1 points FF, 0.01 points PCE). Losses below the typical model error are marked.
+  - Titles name the largest gains (in typical model errors) and the largest loss (in percent). Alternatives with the same words get their own numbers.
+  - The efficiency in the table and the cards is the one used for ranking. The column ΔPCE was replaced by the gains and sacrifices.
+  - Names such as "Trade-off for Jsc (2)" in the CSV and PDF files are now "Alternative B: Higher current with reduced fill factor".
+  - Limit: the gains of an alternative are often smaller than the 90% interval of a single prediction. The words *moderately*, *slightly* and *strongly* follow fixed limits that are a convention.

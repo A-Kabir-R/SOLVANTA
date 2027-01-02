@@ -5,6 +5,7 @@ import pytest
 from conftest import ROOT
 from streamlit.testing.v1 import AppTest
 
+from src.alternatives import changes, designs, trades
 from src.parameters import REBUILT
 
 
@@ -82,6 +83,40 @@ def test_complete_run(app):
     widget(app.number_input, "seed_number").set_value(99).run()
     click(app, "go_results")
     assert any("changed the settings" in i.value for i in app.info)
+
+
+def test_pce_explanation_and_direct_option(app):
+    """The input panel explains the method. The benchmark numbers belong to the page Model and Limits."""
+    click(app, "continue")
+    page = " ".join(str(e.value) for e in app.markdown)
+    assert "Rebuilt PCE is used by default for optimization" in page and "996" not in page and "0.228" not in page and len(app.latex) == 1
+    click(app, "go_model")
+    assert "996" in " ".join(str(getattr(e, "body", "")) + str(getattr(e, "value", "")) for e in app.main)
+    click(app, "go_objectives")
+    widget(app.number_input, "count_number").set_value(1_000).run()
+    for direct, key in ((False, REBUILT), (True, "PCE_pct")):
+        widget(app.checkbox, "use_direct").set_value(direct).run()
+        click(app, "evaluate")
+        assert app.session_state["run"].settings.efficiency == key and not app.exception
+        click(app, "go_objectives")
+
+
+def test_designs_and_alternatives_are_separate_and_can_be_exported(app):
+    click(app, "continue")
+    widget(app.number_input, "count_number").set_value(2_000).run()
+    click(app, "evaluate")
+    run = app.session_state["run"]
+    html = [str(getattr(e, "body", "")) for e in app.main]
+    table = next(h for h in html if "results designs" in h)
+    assert "Alternative" not in table and table.count("<i>Reference</i>") == 1 and all(f"{c.row + 1:,}" in table for c in designs(run))
+    for c in trades(run):
+        card = next(h for h in html if f"Candidate {c.row + 1:,}" in h and "Performance gains" in h)
+        assert c.text in card and f"{run.outputs[REBUILT].iloc[c.row]:.2f}%" in card and "Performance sacrifices" in card and all(x.signed in card for x in changes(run, c.row) if x.kind != "same")
+    first = trades(run)[0]
+    click(app, f"collect_{first.row}_{run.id}")
+    assert len(app.session_state["collection"]) == 1 and widget(app.button, f"collect_{first.row}_{run.id}").disabled
+    click(app, f"open_{first.row}_{run.id}")
+    assert not app.exception and any(first.title in m.value for m in app.markdown) and any(b.key == f"zip_alternative_{first.row}_{run.id}" for b in app.get("download_button"))
 
 
 def test_no_objective_blocks_the_run(app):

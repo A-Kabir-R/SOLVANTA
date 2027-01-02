@@ -227,7 +227,7 @@ def files(config, result):
                 "verification": {"status": {k: done for k, done in STATUS}, "structural_checks": {t: bool(ok) for t, ok in checks}},
                 "sha256": {p: hashlib.sha256(b).hexdigest() for p, b in out.items()}}
     out["manifest.json"] = json.dumps(manifest, indent=1, ensure_ascii=False).encode("utf8")
-    out["README_SCAPS.txt"] = windows(README.format(id=config.id, name=config.name, origin=config.origin, file=name, version=SCAPS_VERSION, spectrum=SPECTRUM, domain=result.domain_text,
+    out["README_SCAPS.txt"] = windows(README.format(id=config.id, name=config.name.replace("²", "2"), origin=config.origin, file=name, version=SCAPS_VERSION, spectrum=SPECTRUM, domain=result.domain_text,
                                                     status="\n".join(f"[{'x' if done else ' '}] {k}" for k, done in STATUS)).encode("ascii", "replace").decode())
     return out
 

@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from conftest import settings
 
-from src import analysis, films, reference, robust
+from src import alternatives, analysis, films, reference, robust
 from src.alternatives import choices, reference_row
 from src.optimisation import pareto_rows
 from src.parameters import DIRECT, GAP, GAP_MARGIN, OUTPUT_BY_KEY, REBUILT, TARGETS, band_gap
@@ -119,6 +119,44 @@ def test_alternatives_are_different_and_described_truthfully(model):
             for k in objectives:
                 if f"Best {OUTPUT_BY_KEY[k].symbol}" in c.title.split(" + "):
                     assert r.outputs[k].iloc[c.row] == Y[k].max()
+
+
+STUDIES = {"all objectives": {"seed": 3}, "other seed and count": {"count": 3_000, "seed": 1}, "two objectives": {"objectives": ("Voc_V", "Jsc_mAcm2")}, "direct PCE": {"objectives": (DIRECT, "Jsc_mAcm2")},
+           "one objective": {"objectives": (REBUILT,)}, "few candidates": {"count": 40, "seed": 4},
+           "film C-105": {"count": 3_000, "Se_x": (0.2, 0.2, "fraction"), "Eg_eV": (1.4164, 1.4164, "eV"), "Thickness_um": (0.298, 0.298, "µm")}, "other ranges": {"Lifetime_ns": (1.0, 5.0, "ns")}}
+
+
+@pytest.mark.parametrize("name", STUDIES)
+def test_gains_sacrifices_and_titles_follow_the_predictions(model, name):
+    r = run_optimisation(settings(**STUDIES[name]), model)
+    best, others, reference = alternatives.designs(r), alternatives.trades(r), reference_row(r)
+    assert best[0].row == reference and {c.row for c in best}.isdisjoint(c.row for c in others) and len(others) <= 4
+    assert {x for c in best for x, _ in c.roles} >= {f"Best {OUTPUT_BY_KEY[k].symbol}" for k in r.settings.objectives}
+    assert all(c.row in r.optimum.alternatives for c in others) and len({c.text for c in others}) == len(others)
+    for c in others:
+        change = alternatives.changes(r, c.row)
+        assert change[3].out.key == r.settings.efficiency                       # the efficiency that is used for ranking
+        for x in change:
+            exact = r.outputs[x.out.key].iloc[c.row] - r.outputs[x.out.key].iloc[reference]
+            assert x.value == exact and x.kind == ("same" if round(abs(exact), x.out.decimals) == 0 else "gain" if exact > 0 else "loss")
+            assert float(x.amount) == pytest.approx(abs(exact) * (1000 if x.out.key == "Voc_V" else 1), abs=0.51 if x.out.key == "Voc_V" else 0.051)
+        words, kinds = alternatives.WORDS, {x.out.key: x for x in change}
+        benefit, compromise = c.text.split(" with ")[0], c.text.split(" with ")[-1].split(",")[0]
+        assert any(words[k] in benefit and x.kind == "gain" and x.errors > 1 for k, x in kinds.items()) and any(words[k] in compromise and x.kind == "loss" for k, x in kinds.items())
+        assert "(2)" not in c.title and alternatives.usefulness(r, c.row)
+    if not others:
+        assert ("only one objective" if len(r.settings.objectives) == 1 else "No other candidate") in alternatives.no_trades(r)
+
+
+def test_titles_of_similar_alternatives_differ_by_their_numbers():
+    voc, jsc, ff, pce = (OUTPUT_BY_KEY[k] for k in ("Voc_V", "Jsc_mAcm2", "FF_pct", REBUILT))
+    make = lambda *v: [alternatives.Change(o, x, p) for o, (x, p) in zip((voc, jsc, ff, pce), v)]
+    a, b = make((-0.05, -5), (1.0, 3), (0.01, 0), (-1, -4)), make((-0.06, -6), (1.5, 5), (0.04, 0), (-1.2, -5))
+    assert alternatives.describe(a) == alternatives.describe(b) == "Higher current with reduced voltage, fill factor maintained"
+    assert alternatives._titles([a, b]) == ["Higher current (by 1.00 mA/cm²) with reduced voltage (by 50 mV), fill factor maintained", "Higher current (by 1.50 mA/cm²) with reduced voltage (by 60 mV), fill factor maintained"]
+    assert alternatives.describe(make((0.02, 2), (-0.1, -0.4), (0, 0), (0.3, 2))) == "Moderately higher voltage and efficiency with slightly reduced current, fill factor maintained"
+    assert alternatives.describe(make((0, 0), (1, 3), (0, 0), (0.1, 1))) == "Higher current without a visible loss"
+    assert [(x.signed, x.unit) for x in a] == [("−50", "mV Voc"), ("+1.00", "mA/cm² Jsc"), ("±0.0", "FF points"), ("−1.00", "PCE points")]
 
 
 def test_few_candidates_give_few_alternatives(model):

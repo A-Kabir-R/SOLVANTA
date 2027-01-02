@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 import pandas as pd
 
-from .alternatives import choices, main_metric, reference_row
+from .alternatives import changes, choices, main_metric, reference_row
 from .formatting import number, output, output_with_unit, with_unit
 from .optimisation import COMMON_WITHIN
 from .parameters import BY_KEY, DIRECT, FIXED_CONDITIONS, GAP_MARGIN, OUTPUT_BY_KEY, OUTPUTS, PARAMETERS, REBUILT, TARGETS
@@ -131,15 +131,10 @@ def verdict(run):
 
 def trade_off(run, row):
     """How a candidate differs from the reference candidate in all four outputs, in words."""
-    reference, up, down = reference_row(run), [], []
-    for out in TARGETS:
-        change = run.outputs[out.key].iloc[row] - run.outputs[out.key].iloc[reference]
-        text = f"{abs(change):.{out.decimals}f} {out.unit if out.unit != '%' else 'points'} {out.symbol}"
-        if float(f"{abs(change):.{out.decimals}f}"):
-            (up if change > 0 else down).append(text)
-    if up and down:
-        return f"Gains {_and(up)}. Gives up {_and(down)}."
-    return ("This is the reference." if row == reference else "Practically equal to the reference.") if not up and not down else (f"Gains {_and(up)}." if up else f"Gives up {_and(down)}.")
+    up, down = ([f"{c.amount} {c.unit}" for c in changes(run, row) if c.kind == kind] for kind in ("gain", "loss"))
+    if not up and not down:
+        return "This is the reference." if row == reference_row(run) else "Practically equal to the reference."
+    return " ".join(f"{verb} {_and(words)}." for verb, words in (("Gains", up), ("Gives up", down)) if words)
 
 
 def _and(words):

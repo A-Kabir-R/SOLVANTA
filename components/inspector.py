@@ -51,6 +51,12 @@ def pce_check(result):
             "(a consistency check, not an uncertainty).</p>")
 
 
+@st.dialog("Configuration details and export", width="large", on_dismiss="rerun")
+def dialog(config, model, units, key):
+    """The same inspector in a window of its own, for cards that are too narrow for it."""
+    show(config, model, units, key)
+
+
 def details(result, units):
     """Inputs, derived quantities and physical checks."""
     x = result.config.inputs

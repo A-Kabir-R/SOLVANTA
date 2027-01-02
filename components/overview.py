@@ -3,14 +3,16 @@ import streamlit as st
 
 from components import graphics, inspector, ui
 from src import charts, exporting
-from src.alternatives import choices, reference_row
+from src.alternatives import (MODERATE, SLIGHT, STRONG, Change, changes, choices, designs, no_trades, reference_row, shown_outputs, trades,
+                              usefulness)
 from src.configuration import evaluate, from_candidate
 from src.formatting import number, output, with_unit
-from src.optimisation import COMMON_WITHIN
-from src.parameters import BY_KEY, OUTPUT_BY_KEY, PARAMETERS, TARGETS
+from src.optimisation import ALTERNATIVE_FLOOR, ALTERNATIVES, COMMON_WITHIN
+from src.parameters import BY_KEY, OUTPUT_BY_KEY, PARAMETERS, REBUILT
 from src.validation import DOMAIN
 
 CLOUD = 2_000           # grey points in the chart
+MAXIMUM = {"Voc": "Maximum voltage", "Jsc": "Maximum current density", "FF": "Maximum fill factor", "PCE": "Maximum efficiency", "Direct PCE": "Maximum efficiency"}
 
 
 def verdict(run):
@@ -30,7 +32,8 @@ def overview(run):
     verdict(run)
     if run.optimum is not None:
         _main_card(run)
-        _why(run)
+        _designs(run)
+        _alternatives(run)
         if run.optimum.balanced is not None:
             _trade_offs(run)
         _comparison(run)
@@ -59,26 +62,87 @@ def _main_card(run):
         inspector.actions(result, f"main_{run.id}")
 
 
-def _why(run):
-    st.subheader("Recommended candidates and why", anchor=False)
-    st.markdown("Each one is the best of the evaluated candidates for its role. They are not proven optima: more candidates or narrower ranges can find better ones.")
-    reference, body = reference_row(run), []
-    for c in choices(run):
-        y = run.outputs.iloc[c.row]
-        delta = y[run.settings.efficiency] - run.outputs[run.settings.efficiency].iloc[reference]
-        best = [k for k, r in run.optimum.best.items() if r == c.row]
-        body.append(([c.title, *((output(y[o.key], o), "peak" if o.key in best else "") for o in TARGETS), "reference" if c.row == reference else f"{delta:+.2f}".replace("-", "−"), f"{c.row + 1:,}", DOMAIN[run.domain[c.row]].split(",")[0]], ""))
-    ui.html_table(["Role", *(f"{o.symbol} ({o.unit})" for o in TARGETS), "ΔPCE (points)", "Candidate", "Domain"], body)
-    with st.expander("Reasons and trade-offs", expanded=True):
-        st.html('<ul class="alts">' + "".join(f"<li><b>{c.title}</b><span>{c.why} {'' if c.row == reference else exporting.trade_off(run, c.row)} {'' if c.why.startswith('Pareto') else 'It is Pareto-optimal.' if c.pareto else 'It is not Pareto-optimal for your objectives.'}</span></li>" for c in choices(run)) + "</ul>")
-    with st.popover("How they are selected", type="tertiary"):
-        st.markdown(f"""- **Best balance:** the candidate whose largest shortfall from the individual maxima is smallest, in percent of each maximum. No weights. Ties: the smaller sum of shortfalls.
+def _config(run, choice):
+    return from_candidate(run, choice.row, choice.title, "Recommended candidate")
+
+
+def _role(role, note):
+    """A role as an optimisation objective in words."""
+    if role == "Best balance":
+        return "Best overall (best balance)", note
+    symbol = role.removeprefix("Best ")
+    return f"{MAXIMUM[symbol]} ({symbol})" if symbol in MAXIMUM else role, note
+
+
+def _designs(run):
+    """One row for each configuration that is the best in something."""
+    st.subheader("Objective-specific best designs", anchor=False)
+    reference, outputs, body = reference_row(run), shown_outputs(run), []
+    for c in designs(run):
+        (title, note), *more = [_role(*r) for r in c.roles]
+        notes = ([note[0].upper() + note[1:]] if note else []) + [f"Also {ui.small(t)}" + (f": {n}" if n else "") for t, n in more]
+        y, best = run.outputs.iloc[c.row], [k for k, r in run.optimum.best.items() if r == c.row]
+        body.append(([(title, "Reference" if c.row == reference else "", notes), *((output(y[o.key], o), "peak" if o.key in best else "") for o in outputs),
+                      f"{c.row + 1:,}", DOMAIN[run.domain[c.row]].split(",")[0]], ""))
+    ui.html_table(["Optimization objective", *(f"{o.symbol} ({o.unit})" for o in outputs), "Candidate", "Domain"], body, "results designs")
+    st.markdown("Each design represents the best-performing evaluated configuration for a particular optimization objective. Maximizing one photovoltaic output may reduce other outputs and overall efficiency.")
+    st.caption(f"Bold green: the highest value found for a selected objective. Efficiency: {_metric(run)}. These are the best of the evaluated candidates, not proven optima.")
+    with st.expander("Why each design was selected"):
+        st.html('<ul class="alts">' + "".join(f"<li><b>{c.title}</b><span>{c.why} {'' if c.row == reference else exporting.trade_off(run, c.row)} {'It is Pareto-optimal.' if c.pareto else 'It is not Pareto-optimal for your objectives.'}</span></li>" for c in designs(run)) + "</ul>")
+        st.markdown(f"""**The rules**
+- **Best balance:** the candidate whose largest shortfall from the individual maxima is smallest, in percent of each maximum. No weights. Ties: the smaller sum of shortfalls.
 - **Best Voc, Jsc, FF, PCE:** the highest single prediction, for each selected objective.
 - **Most conservative:** the highest lower bound of the 90% prediction interval against SCAPS.
 - **Most tolerant:** the highest 10th percentile when all variable inputs deviate together by up to 10% of their range. Checked for the 100 best candidates and the 50 best Pareto candidates.
-- **Trade-off:** Pareto-optimal candidates that gain more than the typical model error and give up at most 25%. They are chosen one after the other, each time the one that differs most from all shown before. Fewer are listed if fewer exist.
 
 If one candidate has several roles, it is listed once with all of them. Common high-performing means at least {100 - COMMON_WITHIN:.0f}% of every individual maximum.""")
+    inspector.inspect(run, run.model, {f"{c.title} (candidate {c.row + 1:,})": _config(run, c) for c in designs(run)}, f"recommended_{run.id}", "Inspect and export one of these designs")
+
+
+def _metric(run):
+    return "PCE rebuilt from Voc × Jsc × FF" if run.settings.efficiency == REBUILT else "directly predicted PCE, as you selected"
+
+
+def _changes(title, css, items):
+    lines = "".join(f"<li><span><b>{c.signed}</b> {c.unit}</span>{'<small>less than the typical model error</small>' if c.errors < 1 else ''}</li>" for c in items)
+    return f'<div class="{css}"><h5>{title}</h5><ul>{lines or "<li>None</li>"}</ul></div>'
+
+
+def _card(run, c):
+    change, efficiency = changes(run, c.row), OUTPUT_BY_KEY[run.settings.efficiency]
+    same = [x.out.symbol for x in change if x.kind == "same"]
+    domain = run.domain[c.row]
+    with st.container(border=True, height="stretch", key=f"alternative_{c.brief[-1]}"):
+        st.html(f"""<div class="trade"><p class="who">{c.brief} · Candidate {c.row + 1:,} · <span class="{'' if domain == 0 else 'flag'}">{DOMAIN[domain]}</span></p>
+<h4>{c.text}</h4><p class="pce"><b>{output(run.outputs[efficiency.key].iloc[c.row], efficiency)}%</b> {efficiency.symbol}</p>
+<div class="both">{_changes("Performance gains", "gain", [x for x in change if x.kind == "gain"])}{_changes("Performance sacrifices", "loss", [x for x in change if x.kind == "loss"])}</div>
+{f'<p class="same">Unchanged at the displayed precision: {", ".join(same)}</p>' if same else ""}<p class="use">{usefulness(run, c.row)}</p></div>""")
+        with st.container(horizontal=True):
+            config = _config(run, c)
+            if st.button("Details and export", key=ui.key(run, f"open_{c.row}"), icon=":material/open_in_full:"):
+                inspector.dialog(config, run.model, ui.units(run), f"alternative_{c.row}_{run.id}")
+            st.button("Add to SCAPS collection", key=ui.key(run, f"collect_{c.row}"), on_click=inspector.add, args=(config,), icon=":material/playlist_add:", type="tertiary", disabled=config.id in inspector.collection())
+
+
+def _alternatives(run):
+    """Cards for the candidates that gain in one output and lose in another."""
+    st.subheader("Alternative designs: gains and sacrifices", anchor=False)
+    found = trades(run)
+    if not found:
+        st.info(no_trades(run))
+        return
+    row, efficiency = reference_row(run), OUTPUT_BY_KEY[run.settings.efficiency]
+    st.markdown(f"Every gain and sacrifice is the difference from the reference: **best balance, candidate {row + 1:,}, {output(run.outputs[efficiency.key].iloc[row], efficiency)}% {efficiency.symbol}**.")
+    with st.container(key="alternatives"):
+        for c in found:
+            _card(run, c)
+    errors = ", ".join(f"{o.symbol} {Change(o, o.typical_error, 0).amount} {Change(o, 0, 0).unit.removesuffix(' ' + o.symbol).replace(o.symbol + ' ', '')}" for o in shown_outputs(run))
+    st.caption(f"Efficiency: {_metric(run)}. Differences come from unrounded predictions, so the last digit can differ from the rounded tables. Typical model errors: {errors}. A gain above them is not proof of a real improvement: compare the 90% intervals under **Details and export**.")
+    with st.popover("How alternatives are selected and named", type="tertiary"):
+        st.markdown(f"""- **Selection:** Pareto-optimal candidates that gain more than the typical model error in a selected output and give up at most {ALTERNATIVE_FLOOR:.0f}%. They are chosen one after the other, each time the one that differs most from all shown before. At most {ALTERNATIVES}, fewer if fewer exist.
+- **Title:** the largest gains in units of the typical model error, then the largest loss in percent of the reference.
+- **Moderately higher:** the gain is below {MODERATE:g} typical model errors. **Slightly reduced:** a loss below {SLIGHT:g}%. **Strongly reduced:** a loss of {STRONG:g}% or more.
+- **Unchanged:** the difference is zero at the precision of the result table (1 mV, 0.01 mA/cm², 0.1 points FF, 0.01 points PCE).""")
 
 
 def _trade_offs(run):
@@ -123,8 +187,7 @@ def _comparison(run):
         body.append(([line[0], "fixed" if fixed and not line[1] else line[1] + (", fixed" if fixed else "")] + [(v, "peak") if (symbol, rows[n]) in peak else v for v, n in zip(line[2:], shown)], ""))
     ui.html_table(["Quantity", "Unit", *shown], body, "results wide")
     st.caption("Green: highest predicted value among all candidates considered. Units are the ones you selected.")
-    inspector.inspect(run, run.model, {f"{c.title} (candidate {c.row + 1:,})": from_candidate(run, c.row, c.title, "Recommended candidate") for c in items}, f"recommended_{run.id}")
-    st.button("Add all recommended candidates to the SCAPS collection", key=ui.key(run, "add_all"), icon=":material/playlist_add:", on_click=inspector.add, args=tuple(from_candidate(run, c.row, c.title, "Recommended candidate") for c in items))
+    st.button("Add all recommended candidates to the SCAPS collection", key=ui.key(run, "add_all"), icon=":material/playlist_add:", on_click=inspector.add, args=tuple(_config(run, c) for c in items))
 
 
 def _summary(run):

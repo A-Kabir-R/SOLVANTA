@@ -1,7 +1,7 @@
 """Step 2, first part: which outputs to maximise."""
 import streamlit as st
 
-from src.parameters import DIRECT, OUTPUT_BY_KEY, REBUILT, TARGETS
+from src.parameters import DIRECT, REBUILT, TARGETS
 
 
 def _store(key):
@@ -29,8 +29,9 @@ def objective_selector():
                 st.checkbox(f"**Maximise {o.symbol}**", key=f"obj_{o.key}", on_change=_store, args=(o.key,))
                 st.caption("Efficiency, %" if o.key == REBUILT else f"{o.name}, {o.unit}")
     with st.expander("How PCE is calculated"):
-        st.markdown("PCE = Voc × Jsc × FF / 100 from the three predictions, at 100 mW/cm². The four values then always fit together, and on 996 separate SCAPS cells the average error was "
-                    f"{OUTPUT_BY_KEY[REBUILT].typical_error:g} points instead of {OUTPUT_BY_KEY[DIRECT].typical_error:g} for the PCE predicted directly. Both are shown in the results.")
+        st.markdown("PCE is calculated from the predicted Voc, Jsc, and FF at a standard irradiance of 100 mW/cm² to ensure physical consistency. "
+                    "Rebuilt PCE is used by default for optimization, while directly predicted PCE is retained for comparison.")
+        st.latex(r"\text{PCE (\%)} = \text{Voc} \times \text{Jsc} \times \text{FF (\%)} \,/\, 100")
         st.session_state.setdefault("use_direct", st.session_state.direct_pce)
         st.checkbox("Rank by the directly predicted PCE instead (for comparison with earlier results)", key="use_direct", on_change=_store_direct)
     chosen = selected()

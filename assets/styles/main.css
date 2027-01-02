@@ -9,7 +9,7 @@
 [data-testid="stMain"] h2 { font-size: 1.9rem; font-weight: 700; line-height: 1.15; padding: 2.5rem 0 .5rem; }
 [data-testid="stMain"] h3 { font-size: 1.35rem; font-weight: 700; line-height: 1.25; padding: 1.5rem 0 .25rem; }
 [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li { max-width: 72ch; }
-[data-testid="stMain"] :is(.flow, .outputs, .inputs, .facts, .alts, .counts) { list-style: none; margin: 0; padding: 0; } [data-testid="stMain"] :is(dd, .flow li, .alts li, .counts li) { margin: 0; }
+:is([data-testid="stMain"], [data-testid="stDialog"]) :is(.flow, .outputs, .inputs, .facts, .alts, .counts) { list-style: none; margin: 0; padding: 0; } :is([data-testid="stMain"], [data-testid="stDialog"]) :is(dd, .flow li, .alts li, .counts li) { margin: 0; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--muted) !important; opacity: 1; font-size: .92rem; }
 [data-testid="stMain"] .art :is(li, p) { max-width: none; }
 footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
@@ -102,10 +102,25 @@ button[kind="primary"] { min-height: 48px; padding: 0 1.5rem; } button[kind="pri
 .results .section th { font-weight: 700; padding-top: 1rem; }
 .wide thead th { white-space: normal; min-width: 6.1rem; } .wide th:first-child { position: sticky; left: 0; background: var(--ground); min-width: 11rem; }
 .alts { list-style: none; margin: 0; padding: 0; } .alts li { display: grid; gap: .1rem; padding: .6rem 0; border-bottom: 1px solid var(--line); margin: 0; } .alts span { color: var(--muted); }
+.designs tbody th { white-space: normal; min-width: 15rem; max-width: 24rem; } .designs tbody :is(th, td) { vertical-align: top; }
+.designs th b { font-weight: 600; } .designs th i { font-style: normal; font-size: .82rem; font-weight: 600; color: var(--teal); background: var(--teal-pale); border-radius: 3px; padding: .1rem .4rem; margin-left: .5rem; }
+.designs th small { display: block; color: var(--muted); font-size: .88rem; line-height: 1.35; }
+.st-key-alternatives { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 1rem; } .st-key-alternatives > div { width: 100%; height: 100%; } .st-key-alternatives > div > [class*="st-key-alternative_"] { height: 100%; }
+[class*="st-key-alternative_"] { background: var(--panel); justify-content: space-between; }
+[data-testid="stMain"] .trade :is(h4, h5, p, ul, li) { margin: 0; padding: 0; list-style: none; max-width: none; }
+.trade .who { color: var(--muted); font-size: .9rem; } .trade .flag { color: var(--warn); font-weight: 600; }
+[data-testid="stMain"] .trade h4 { font-size: 1.15rem; line-height: 1.25; font-weight: 700; color: var(--ink); padding: .15rem 0 .35rem; text-wrap: balance; }
+.trade .pce { color: var(--muted); } .trade .pce b { font-family: var(--serif); font-size: 1.9rem; line-height: 1.1; color: var(--ink); font-variant-numeric: lining-nums; }
+.trade .both { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: .6rem 0; }
+.trade .gain { border-top: 2px solid var(--teal); } .trade .loss { border-top: 2px solid var(--warn); }
+[data-testid="stMain"] .trade h5 { font-size: .9rem; font-weight: 600; color: var(--muted); padding: .35rem 0 .1rem; }
+.trade li { line-height: 1.5; font-variant-numeric: tabular-nums; } .trade .gain b { color: var(--teal); } .trade .loss b { color: var(--warn); } .trade small { display: block; color: var(--muted); font-size: .82rem; line-height: 1.2; }
+.trade .same, .trade .use { color: var(--muted); font-size: .95rem; }
 .counts { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; } .counts li { margin: 0; display: grid; border-top: 2px solid var(--teal); padding-top: .5rem; }
 .counts b { font-family: var(--serif); font-size: 1.9rem; line-height: 1.1; font-variant-numeric: lining-nums; } .counts span { color: var(--muted); }
 
 @media (max-width: 760px) {
+  .designs thead th { white-space: normal; } .designs :is(th, td) { padding-right: .5rem; } .designs tbody th { min-width: 8rem; max-width: 9rem; } .designs th i { margin-left: 0; white-space: nowrap; }
   .results tbody th, .plain tbody th { white-space: normal; min-width: 7rem; max-width: 9.5rem; }
   [data-testid="stMainBlockContainer"] { padding: .75rem 1rem 2rem; }
   [data-testid="stMain"] h1 { font-size: 2rem; } [data-testid="stMain"] h2 { font-size: 1.55rem; padding-top: 1.75rem; }
