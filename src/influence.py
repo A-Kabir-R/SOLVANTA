@@ -10,13 +10,14 @@ import pandas as pd
 from scipy.stats import qmc
 
 from .analysis import Unavailable, references, supported_space
-from .parameters import TARGETS
+from .parameters import BY_KEY, TARGETS
 
 TARGET_KEYS = [o.key for o in TARGETS]
 BASE_POINTS = 1024          # design points for the indices of single inputs
 PAIR_POINTS = 128           # and for the pairs
 EXPLAINED, PATHS = 80, 16   # candidates and random paths of the SHAP summary
 LOCAL_PATHS = 256
+FEW = 5                     # a group with fewer candidates is marked as uncertain
 
 
 # --- general methods: f takes points of the unit cube (rows) and returns one column per output ----------------------------------------------------------
@@ -169,6 +170,28 @@ class Explanation:
         j, n = TARGET_KEYS.index(output), len(self.X)
         return pd.DataFrame({"Configuration": np.repeat(np.arange(1, n + 1), len(self.inputs)), "Input": self.inputs * n, "Value": self.X[self.inputs].to_numpy().ravel(),
                              "Position": self.U.ravel(), "SHAP": self.values[:, :, j].ravel()})
+
+
+def grouped(run, output, key, second=None):
+    """SHAP values of one input, averaged in groups: low, medium and high third of its range and of the range of a second input, each on its own scale.
+
+    Both inputs are needed. The contributions of an input are measured from the average of the study, so over its whole range they cancel out nearly to zero,
+    whatever the second input is. One row for each pair of groups, also for empty ones."""
+    e, ranges = explain(run), supported_space(run).ranges
+    def third(k):
+        f = np.log10 if BY_KEY[k].log else np.asarray
+        lo, hi = (float(f(v)) for v in ranges[k])
+        edges = lo + np.arange(4) / 3 * (hi - lo)
+        return np.clip(np.searchsorted(edges, f(e.X[k].to_numpy(float)), side="right") - 1, 0, 2), 10 ** edges if BY_KEY[k].log else edges
+    values = e.values[:, e.inputs.index(key), TARGET_KEYS.index(output)]
+    (a, edges), (b, limits) = third(key), third(second) if second else (np.zeros(len(values), int), [np.nan] * 4)
+    rows = []
+    for j in range(3 if second else 1):
+        for i in range(3):
+            v = values[(a == i) & (b == j)]
+            rows.append({"Group": i, "From": edges[i], "To": edges[i + 1], "Second_group": j, "Second_from": limits[j], "Second_to": limits[j + 1],
+                         "Mean": v.mean() if len(v) else np.nan, "Median": np.median(v) if len(v) else np.nan, "Candidates": len(v)})
+    return pd.DataFrame(rows)
 
 
 def explain(run, X=None, paths=None):

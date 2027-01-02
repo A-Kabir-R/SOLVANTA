@@ -17,7 +17,7 @@ State: 2 January 2027. Scope: enhancement of the existing application (commit d3
 | F07 | Three films | Missing | Presets, same electrical conditions for all films, sweeps, paired differences, crossovers | Completed and verified | C-104 thickness is provisional; no electrical values were measured |
 | F08 | Conservative and robust designs | Missing | Highest lower bound; 128 designs under up to 64 common scenarios with mean, percentiles, worst case, spread; Pareto choice | Completed and verified | Scenario ranges are assumptions, not probabilities |
 | F09 | SCAPS export | Missing | `.def`, `.abs`, script, tables, manifest, instructions | Completed and verified | One package was run in SCAPS, the others are checked for structure |
-| F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 238 tests | Completed and verified | |
+| F10 | Numerical tests | Fixed limit of 1e-10 without a reason | Limit derived from machine precision and the size of the summed terms; 261 tests | Completed and verified | |
 | F11 | Interface | Three steps, one long result page | Eight sections by question, three extra pages, phone layout. Refined: every selection opens an explanation in a window | Completed and verified | Checked locally in Edge at 1280 and 390 px, not on the public server |
 | F12 | Transparency | README only | Page *Model and Limits* with numbers calculated from the data, README, user guide | Completed and verified | |
 | F13 | Not defined | | The source text has a section 13 (procedure) but no feature with this number | No requirement | |
@@ -86,7 +86,7 @@ Open, not defects of the code: see section 8.
 | Figures on the result page | 1 scatter plot | Scatter; histograms or cumulative curves; correlation map; influence bars; SHAP dots, dependence and waterfall; curves for one input, all inputs and scenarios; interaction bars; map, contours, 3D; film curves, shares, distributions and split; intervals; robust designs; parity plots |
 | Controls | Axes of the plot, candidates to compare | One to five per section, each with a default that gives a complete result |
 | Downloads | 2 CSV, 1 PDF | These, a study ZIP, data and figure of every plot, prediction CSV, PDF and JSON, SCAPS packages |
-| Tests | 90 | 238 |
+| Tests | 90 | 261 |
 
 ## 6. SCAPS export by analysis
 
@@ -109,7 +109,7 @@ Cells that are physically impossible or whose absorption file cannot be built ar
 
 | Check | Result |
 |---|---|
-| Automated tests | 238 passed |
+| Automated tests | 261 passed |
 | Predictions against the original scikit-learn model, 300 rows | Largest difference below 1e-9 |
 | Standard deviations against the same model, 300 rows | Relative difference 4e-12 |
 | Exported SCAPS models against all originals | 3,395 `.def` and 3,395 `.abs` files identical except for comment lines |
@@ -165,3 +165,11 @@ Cells that are physically impossible or whose absorption file cannot be built ar
   - The engine keeps its intermediate values (`Optimum.record`, `conservative()`, `tolerant()`), and the explanations read them. In 13 studies all selections were identical to the version before.
   - `test_explain` calculates every score, interval, percentile, filter and distance a second time in another way, for nine kinds of studies, ties, missing uncertainty and no eligible candidate.
   - Files: `selection.pdf`, `selection.json` and the folder `tables/selection` in the study ZIP. The same files can be downloaded on their own.
+- **Refinement of F05 and F19 (2 January 2027), dependence on a second input:** the SHAP dependence plot is now the second view of a section that starts with predicted performance.
+  - *Physical Response* (default): average curves of one output at a low, medium and high value of a second input (10, 50 and 90% of the supported range, on its own scale), a reading in words, a table and a bar chart. It uses the curves of the Response section (`family`), the same candidates in every condition (`conditional`) and one function for all numbers (`effects`).
+  - *SHAP Dependence*: the former plot with *Colour by*, unchanged. New below it: mean and median in groups, with the number of candidates. Groups need both inputs, because the contributions of one input cancel out over its whole range.
+  - Interaction: the largest distance of the curves from parallel. Below the typical model error "none", below twice this error "weak", above "clear". This is a convention, not a statistical test.
+  - Turning points count from 10% of the span of the curve and a quarter of the typical model error; turns below the model error are marked as uncertain.
+  - Checked against existing SCAPS results, without new simulations. Hole mobility on Voc, top against bottom third of its range, for short, medium and long lifetime: SCAPS +106, +29 and -58 mV, model +106, +24 and -56 mV (509 cells of Group C, not used for training). In the thickness series of Group A (0.3, 2 and 10 ns), the direction agrees wherever the change in SCAPS is larger than the typical model error.
+  - **Corrected in the Response section (2 January 2027, decided by the user):** with selenium content as the changing input and band gap as the second one, the band gap was not held. It moved with the selenium content (for a label of 1.425 eV between 1.385 and 1.469 eV). Now it stays at the labelled value, and a curve ends where this gap no longer fits the composition (0.06 eV). All other pairs, maps and single curves are unchanged.
+  - Limits: the average hides differences between candidates (their share is reported); candidates that fail a physical check anywhere on a curve are left out (26 of 150 for mobility and lifetime), so very poor cells are missing; a first calculation takes about 4 s.

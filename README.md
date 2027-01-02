@@ -35,7 +35,7 @@ Configure a study once. All analyses then use the same ranges, fixed inputs and 
 |---|---|
 | Best designs | Which configurations are best, why, and what does each one give up? |
 | Distribution | How good are the designs in these ranges, and which quantities move together? |
-| Influence | Which inputs matter most, and in which direction (Sobol indices, SHAP)? |
+| Influence | Which inputs matter most, and in which direction (Sobol indices, SHAP)? How does the effect of one input depend on a second one? |
 | Response | How does performance change with one input, also at several values of a second one (PDP, ICE, scenarios)? |
 | Interactions | Which inputs have to be chosen together (pair shares, map, contours, 3D)? |
 | Materials | Which of the three films is best, and when does the order change? What does selenium do? |
@@ -48,7 +48,7 @@ Three pages work without a study: **Single Prediction** (one cell), **SCAPS Coll
 |---|---|
 | ![Response](docs/screenshots/response.png) | ![Materials](docs/screenshots/materials.png) |
 
-More: [user guide](docs/USER_GUIDE.md), [results](docs/screenshots/results.png), [best designs and alternatives](docs/screenshots/designs.png), [explained selection](docs/screenshots/explanation.png), [influence](docs/screenshots/influence.png), [SCAPS collection](docs/screenshots/collection.png), [parameters](docs/screenshots/parameters.png), [objectives](docs/screenshots/objectives.png), [phone](docs/screenshots/phone.png).
+More: [user guide](docs/USER_GUIDE.md), [results](docs/screenshots/results.png), [best designs and alternatives](docs/screenshots/designs.png), [explained selection](docs/screenshots/explanation.png), [influence](docs/screenshots/influence.png), [one input depending on another](docs/screenshots/conditional.png), [SCAPS collection](docs/screenshots/collection.png), [parameters](docs/screenshots/parameters.png), [objectives](docs/screenshots/objectives.png), [phone](docs/screenshots/phone.png).
 
 ## Inputs
 

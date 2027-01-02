@@ -75,7 +75,7 @@ def _curves(run, key, name, second, count, label, base, show, outputs):
             levels = [float(v) for v in analysis.levels(run, second, count)] if second else [None]
             names = [findings.value_text(second, v, u[second]) for v in levels] if second else ["Average" if base is None else "This configuration"]
             curves = dict(zip(names, analysis.family(run, key, base, second, levels)))
-            _draw(run, key, name, curves, outputs, second, base, show, u)
+            draw(run, key, name, curves, outputs, second, base, show, u)
     except analysis.Unavailable as reason:
         st.info(str(reason))
         return
@@ -84,17 +84,17 @@ def _curves(run, key, name, second, count, label, base, show, outputs):
     st.caption(f"{total:,} extra predictions of the trained model: {size:,} configuration{'s' if size > 1 else ''} × {analysis.CURVE_POINTS} grid points" + (f" × {len(levels)} values of {charts.short(second).lower()}" if second else "") + ". "
                + ("Evenly spread candidates of this study were used, not all of them." if base is None else f"Held: {label}."))
     _report(run, key, name, curves, outputs, second, base, u)
-    _points(run, key, name, curves, second, base, label, u)
+    points(run, key, name, curves, second, base, label, u)
 
 
-def _draw(run, key, name, curves, outputs, second, base, show, u):
+def draw(run, key, name, curves, outputs, second, base, show, u, colors=None):
     p = BY_KEY[key]
     convert = lambda v: p.from_model(np.asarray(v, float), u[key])
     lo, hi = run.settings.ranges()[key]
     beyond = (float(convert([p.high])[0]), float(convert([hi])[0])) if hi > p.high * (1 + 1e-9) and lo < hi else None
     names = list(curves)
 
-    def draw(o, height):
+    def panel(o, height):
         centred = show == SHOW[3]
         lines, marks = [], []
         for n, r in curves.items():
@@ -122,9 +122,9 @@ def _draw(run, key, name, curves, outputs, second, base, show, u):
         shown = table.dropna(subset="Value")
         scaps = _scaps(curves, second, base, key, o, convert)
         chart = charts.curves(shown, o, key, u[key], band=band, single=single, scaps=scaps, beyond=beyond,
-                              marks=pd.DataFrame(marks, columns=["x", "Value", "Name"]) if show in SHOW[:2] else None, levels=names if second else None, level_title=charts.short(second) if second else None, height=height)
+                              marks=pd.DataFrame(marks, columns=["x", "Value", "Name"]) if show in SHOW[:2] else None, levels=names if second else None, level_title=charts.short(second) if second else None, colors=colors, height=height)
         ui.figure(chart, f"{name}_{key}_{o}" + (f"_by_{second}" if second else ""), f"Predicted {OUTPUT_BY_KEY[o].name} against {charts.short(key)}", _explain(base, second, show, scaps, beyond, band is not None), table)
-    ui.panels(outputs, draw)
+    ui.panels(outputs, panel)
 
 
 def _explain(base, second, show, scaps, beyond, band):
@@ -201,7 +201,7 @@ def _optima(run, key, curves, o, second, u):
         st.markdown("**Order of the curves**\n" + "\n".join("- " + findings.crossing(key, u[key], c, f"{charts.short(second)} {names[0]}", f"{charts.short(second)} {names[-1]}", o) for c in found))
 
 
-def _points(run, key, name, curves, second, base, label, u):
+def points(run, key, name, curves, second, base, label, u):
     """A point of a curve as a real configuration. An average has no single configuration, so a contributing one is offered instead."""
     box = st.expander("Inspect and export a point of a curve", on_change="rerun", key=ui.key(run, f"{name}_point_{key}"))
     if not box.open:
@@ -223,6 +223,6 @@ def _points(run, key, name, curves, second, base, label, u):
             st.caption(f"This point of the average stands for {len(good)} configurations, so it is not one cell. Choose one of them.")
             row = int(options[ui.switch(run, "Configuration behind the average", list(options), f"{name}_member")])
             kind = "Configuration behind an average curve"
-        x = analysis.space_of(run).replace(r.base.iloc[[row]].reset_index(drop=True), key, [r.x[i]]).iloc[0]
+        x = analysis.space_of(run).replace(r.base.iloc[[row]].reset_index(drop=True), key, [r.x[i]], r.held).iloc[0]
         title = f"{charts.short(key)} {findings.value_text(key, r.x[i], u[key])}" + (f", {charts.short(second).lower()} {which}" if second else "")
         inspector.show(from_inputs(x, title, kind + ("" if base is None else f", held: {label}"), run), run.model, u, ui.key(run, f"{name}_show"))

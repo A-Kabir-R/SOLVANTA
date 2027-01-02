@@ -16,6 +16,8 @@ INK, MUTED, GROUND, GRID, GREY = "#12233D", "#47566B", "#FBF9F3", "#ECE7DB", "#B
 TEAL, ORANGE, BLUE, SUN = "#1B9E87", "#C7701A", "#3B5FA6", "#E3A32B"
 FILM_COLORS = {"C-103": TEAL, "C-104": ORANGE, "C-105": BLUE}
 RAMPS = {1: ["#0B6E60"], 2: ["#3FA794", "#07423D"], 3: ["#5FB9A6", "#1B8F7B", "#0A5A50"], 4: ["#63BBA8", "#2C9784", "#0B6E60", "#07423D"], 5: ["#68BEAC", "#3FA794", "#178672", "#0B6257", "#073F3A"]}
+CONDITIONS = ["#C7801A", "#1B8F7B", "#123D5A"]        # low, medium and high value of a second input, the order of the colours in the SHAP figures
+COLUMNS = alt.ExprRef("width < 480 ? 1 : 3")         # of a legend with long names: one below the other on a phone
 DASHES = [[1, 0], [7, 3], [2, 2], [9, 3, 2, 3], [1, 4]]
 HEAT = ["#F3F0E7", "#BFE0D7", "#7CC4B3", "#3FA794", "#0B6E60", "#07423D"]
 DIVERGING = ["#A3530B", "#DDA36B", "#EDE9DF", "#7CC4B3", "#0B6E60"]
@@ -80,18 +82,18 @@ def curves(lines, output, key, unit, *, band=None, single=None, scaps=None, mark
     if single is not None:
         layers.append(alt.Chart(single).mark_line(strokeWidth=1, opacity=0.45, color=GREY if len(lines) else TEAL).encode(x=x, y=y, detail="Configuration:N",
                       tooltip=[alt.Tooltip("Configuration:N"), alt.Tooltip("x:Q", title=input_title(key, unit), format=".4~g"), alt.Tooltip("Value:Q", title=output_title(output), format=".3f")]))
-    names = list(dict.fromkeys(lines.Series))
+    names, columns = list(dict.fromkeys(lines.Series)), COLUMNS if levels and colors else 3
     colored_levels = levels and len(names) < 2
     encoding = {"x": x, "y": y}
     if len(names) > 1:
         encoding["color"] = alt.Color("Series:N", scale=alt.Scale(domain=names, range=[(colors or {}).get(n, c) for n, c in zip(names, (TEAL, ORANGE, BLUE))]), legend=alt.Legend(title=None, orient="top", symbolType="stroke", symbolStrokeWidth=3))
     elif colored_levels:
-        encoding["color"] = alt.Color("Level:N", sort=levels, scale=alt.Scale(domain=levels, range=RAMPS[len(levels)]), legend=alt.Legend(title=level_title, orient="top", symbolType="stroke", symbolStrokeWidth=3, columns=3))
+        encoding["color"] = alt.Color("Level:N", sort=levels, scale=alt.Scale(domain=levels, range=[(colors or {}).get(n, c) for n, c in zip(levels, RAMPS[len(levels)])]), legend=alt.Legend(title=level_title, orient="top", symbolType="stroke", symbolStrokeWidth=3, columns=columns))
     else:
         encoding["color"] = alt.value("#0B6E60")
     if levels:
         encoding["strokeDash"] = alt.StrokeDash("Level:N", sort=levels, scale=alt.Scale(domain=levels, range=DASHES[:len(levels)]),
-                                                legend=alt.Legend(title=level_title, orient="top", symbolType="stroke", symbolStrokeWidth=2, symbolStrokeColor=INK, columns=3))
+                                                legend=alt.Legend(title=level_title, orient="top", symbolType="stroke", symbolStrokeWidth=2, symbolStrokeColor=INK, columns=columns))
     if len(lines):
         base = alt.Chart(lines)
         tip = [alt.Tooltip("x:Q", title=input_title(key, unit), format=".4~g"), alt.Tooltip("Value:Q", title=output_title(output), format=".3f")]
@@ -210,6 +212,34 @@ def dependence(t, key, unit, output, color_key=None, color_unit=None, height=300
         shade = alt.Color("Other:Q", scale=alt.Scale(type="log" if BY_KEY[color_key].log else "linear", range=[SUN, "#123D5A"]), legend=alt.Legend(title=input_title(color_key, color_unit), orient="top", gradientLength=200, format="~g", tickCount=4))
     return finish(alt.Chart(t).mark_circle(size=55, opacity=0.9).encode(x=input_axis(key, unit, t.x.min(), t.x.max()), y=alt.Y("SHAP:Q", title=f"SHAP value ({OUTPUT_BY_KEY[output].error_unit})", axis=alt.Axis(tickCount=5)),
                   color=shade, tooltip=[alt.Tooltip("x:Q", title=input_title(key, unit), format=".4~g"), alt.Tooltip("SHAP:Q", format="+.3f")]), height)
+
+
+def effect_bars(t, title):
+    """Change from the lowest to the highest value of an input, one bar for each condition. t: Name, Change, Low, High (lowest and highest point of the curve, from its start), Text."""
+    t = t.assign(Kind=np.where(t.Change >= 0, "Increase", "Decrease"), Edge=t.High)
+    turning = t[(t.Low < t.Change.clip(upper=0) - 1e-9) | (t.High > t.Change.clip(lower=0) + 1e-9)]
+    low, high = min(t.Low.min(), 0), max(t.High.max(), 0)
+    width = max(high - low, 1e-9)
+    y, x = alt.Y("Name:N", sort=list(t.Name), title=None), lambda f: alt.X(f, title=title, scale=alt.Scale(domain=[low - 0.04 * width, high + 0.3 * width], nice=False), axis=alt.Axis(tickCount=5))
+    tip = [alt.Tooltip("Name:N", title="Condition"), alt.Tooltip("Text:N", title="Change"), alt.Tooltip("Low:Q", title="Lowest point, from the start", format="+.3~f"), alt.Tooltip("High:Q", title="Highest point, from the start", format="+.3~f")]
+    return finish(alt.Chart(t).mark_bar(height=18).encode(x=x("Change:Q"), y=y, tooltip=tip, color=alt.Color("Kind:N", scale=alt.Scale(domain=["Increase", "Decrease"], range=[TEAL, ORANGE]), legend=alt.Legend(title=None, orient="top")))
+                  + alt.Chart(turning).mark_rule(color=INK, strokeWidth=1.4).encode(x=x("Low:Q"), x2="High:Q", y=y) + alt.Chart(pd.DataFrame({"z": [0]})).mark_rule(color=MUTED).encode(x=x("z:Q"))
+                  + alt.Chart(t).mark_text(align="left", dx=7, color=INK, fontWeight="bold", fontSize=13).encode(x=x("Edge:Q"), y=y, text="Text:N"), 36 * len(t) + 75)
+
+
+def grouped(t, groups, title, level_title, output, few):
+    """Average SHAP value in groups. t: Name (group of the input), Level (group of the second input), Mean, Median, Candidates."""
+    levels = list(dict.fromkeys(t.Level))
+    t = t[t.Candidates > 0].assign(Size=lambda q: np.where(q.Candidates < few, f"Fewer than {few} candidates", f"{few} or more candidates"))
+    x, y = alt.X("Name:N", sort=groups, title=title, axis=alt.Axis(labelAngle=0, labelExpr="split(datum.label, ': ')")), alt.Y("Mean:Q", title=f"Mean SHAP value ({OUTPUT_BY_KEY[output].error_unit})", axis=alt.Axis(tickCount=5))
+    legend = alt.Legend(title=level_title, orient="top", symbolType="stroke", symbolStrokeWidth=3, columns=COLUMNS) if level_title else None
+    color = alt.Color("Level:N", sort=levels, scale=alt.Scale(domain=levels, range=CONDITIONS if len(levels) > 1 else [TEAL]), legend=legend)
+    dash = alt.StrokeDash("Level:N", sort=levels, scale=alt.Scale(domain=levels, range=DASHES[:len(levels)]), legend=legend)
+    tip = [alt.Tooltip("Name:N", title=title), *([alt.Tooltip("Level:N", title=level_title)] if level_title else []), alt.Tooltip("Mean:Q", format="+.3f"), alt.Tooltip("Median:Q", format="+.3f"), alt.Tooltip("Candidates:Q")]
+    base = alt.Chart(t)
+    return finish(alt.Chart(pd.DataFrame({"z": [0]})).mark_rule(color=GREY).encode(y="z:Q") + base.mark_line(strokeWidth=2.2).encode(x=x, y=y, color=color, strokeDash=dash)
+                  + base.transform_filter(alt.datum.Candidates >= few).mark_point(size=90, filled=True, opacity=1).encode(x=x, y=y, color=color, tooltip=tip)
+                  + base.transform_filter(alt.datum.Candidates < few).mark_point(size=90, filled=False, fill=GROUND, strokeWidth=2, opacity=1).encode(x=x, y=y, color=color, tooltip=tip), 300)
 
 
 def waterfall(names, values, base, final, output):

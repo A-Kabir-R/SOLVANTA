@@ -6,7 +6,7 @@ One function, respond(), is behind all curves:
   the same with a second input held   conditional curves, a slice through the two-input partial dependence
 All of it is extra inference with the existing model. Nothing is trained, and SCAPS is not started.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -56,11 +56,11 @@ class Space:
             columns.append(np.clip(np.where(width > 0, (v - lo) / np.where(width > 0, width, 1), 0.5), 0, 1))
         return np.column_stack(columns)
 
-    def replace(self, X, key, values):
-        """X with other values of one input. With the selenium content the band gap keeps its position between its limits."""
+    def replace(self, X, key, values, held=None):
+        """X with other values of one input. With the selenium content the band gap keeps its position between its limits, unless the band gap is held."""
         new = X.copy()
         new[key] = values
-        if key == "Se_x":
+        if key == "Se_x" and held != GAP:
             old, now = (gap_limits(t.Se_x.to_numpy(float), *self.ranges[GAP]) for t in (X, new))
             width = old[1] - old[0]
             position = np.where(width > 0, (X[GAP].to_numpy() - old[0]) / np.where(width > 0, width, 1), 0.5)
@@ -123,9 +123,9 @@ def grid(run, key, points=CURVE_POINTS):
     return values
 
 
-def levels(run, key, count=3):
+def levels(run, key, count=3, ranges=None):
     """Values for a comparison: evenly spaced between 10 and 90% of the range, on its own scale."""
-    lo, hi = run.settings.ranges()[key]
+    lo, hi = (ranges or run.settings.ranges())[key]
     u = np.linspace(0.1, 0.9, count)
     return 10 ** (np.log10(lo) + u * np.log10(hi / lo)) if BY_KEY[key].log else lo + u * (hi - lo)
 
@@ -140,6 +140,7 @@ class Response:
     valid: np.ndarray               # number of valid configurations at each grid point
     predictions: int
     left_out: int = 0               # reference configurations that are not valid along the whole curve
+    held: str = None                # input that stays at one value along the curve
 
     def table(self, output):
         """Average and spread over the configurations, one row per grid point. PCE was rebuilt for every configuration before averaging."""
@@ -160,15 +161,15 @@ class Response:
         return len(used) > 0 and used.min() < 0.95 * used.max()
 
 
-def respond(run, base, key, x):
+def respond(run, base, key, x, held=None):
     """Predict every configuration of 'base' at every value x of one input."""
     space, R, G = space_of(run), len(base), len(x)
-    X = space.replace(base.loc[base.index.repeat(G)].reset_index(drop=True), key, np.tile(x, R))
+    X = space.replace(base.loc[base.index.repeat(G)].reset_index(drop=True), key, np.tile(x, R), held)
     Y = run.model.predict(X)
     domain = classify(X)
     ok = ((domain <= run.highest_domain) & physically_plausible(X, Y)).reshape(R, G)
     return Response(key, np.asarray(x, float), base, {k: np.where(ok, Y[k].to_numpy().reshape(R, G), np.nan) for k in COLUMNS},
-                    domain.reshape(R, G).min(0), ok.sum(0), R * G)
+                    domain.reshape(R, G).min(0), ok.sum(0), R * G, held=held)
 
 
 def same_population(ok):
@@ -183,13 +184,14 @@ def same_population(ok):
 
 def family(run, key, base=None, second=None, values=(None,), points=CURVE_POINTS):
     """Curves of input 'key', one Response for each value at which a second input is held. base: configurations (default: representative candidates).
-    All curves are averages over the same configurations, so they can be compared."""
+    All curves are averages over the same configurations, so they can be compared. A band gap that is held also stays when the selenium content changes."""
     base = references(run) if base is None else base
-    name = ("family", key, points, second, tuple(values), tuple(map(tuple, base.to_numpy().round(12)[:3])), len(base))
+    held = GAP if (key, second) == ("Se_x", GAP) else None                # without a comparison the gap moves with the selenium content
+    name = ("family", key, points, second, tuple(values), tuple(map(tuple, base.to_numpy().round(12)[:3])), len(base), held)
 
     def calculate():
         x, space = grid(run, key, points), space_of(run)
-        raw = [respond(run, base if second is None else space.replace(base, second, v), key, x) for v in values]
+        raw = [respond(run, base if second is None else space.replace(base, second, v), key, x, held) for v in values]
         if len(base) == 1:
             return raw
         keep = same_population(np.hstack([np.isfinite(r.Y[COLUMNS[0]]) for r in raw]))
@@ -200,7 +202,38 @@ def family(run, key, base=None, second=None, values=(None,), points=CURVE_POINTS
 def subset(r, keep):
     """The same response for some of its configurations."""
     Y = {k: y[keep] for k, y in r.Y.items()}
-    return Response(r.key, r.x, r.base[keep].reset_index(drop=True), Y, r.domain, np.isfinite(Y[COLUMNS[0]]).sum(0), r.predictions, int((~keep).sum()))
+    return Response(r.key, r.x, r.base[keep].reset_index(drop=True), Y, r.domain, np.isfinite(Y[COLUMNS[0]]).sum(0), r.predictions, int((~keep).sum()), r.held)
+
+
+def conditions(run, second, count=3):
+    """Low, medium and high value of a second input: 10, 50 and 90% of its supported range, on its own scale.
+    A band gap has to fit every selenium content of the study. Otherwise each condition would describe different configurations."""
+    ranges = dict(supported_space(run).ranges)
+    if second == GAP:
+        low, high = gap_limits(np.linspace(*ranges["Se_x"], 50), *ranges[GAP])
+        ranges[GAP] = (float(np.max(low)), float(np.min(high)))
+        if ranges[GAP][0] >= ranges[GAP][1]:
+            raise Unavailable("No band gap of this study fits all of its selenium contents, so the band gap cannot be held. Choose another conditioning input.")
+    return [float(v) for v in levels(run, second, count, ranges)]
+
+
+def conditional(run, key, second=None):
+    """Average curves of input 'key' at a low, medium and high value of a second input. Each point uses the same configurations in all conditions.
+    Conditions without any supported point are left out. Returns (held values, curves)."""
+    values = conditions(run, second) if second else [None]
+    def calculate():
+        curves = family(run, key, None, second, values)
+        ok = np.array([np.isfinite(r.Y[COLUMNS[0]]) for r in curves])                   # condition, configuration, grid point
+        same = (ok | ~ok.any(1)[:, None]).all(0)
+        found = []
+        for v, r in zip(values, curves):
+            Y = {k: np.where(same, y, np.nan) for k, y in r.Y.items()}
+            found.append((v, replace(r, Y=Y, valid=np.isfinite(Y[COLUMNS[0]]).sum(0))))
+        return [(v, r) for v, r in found if (r.valid > 0).sum() >= 3]
+    found = run.remember(("conditional", key, second), calculate)
+    if not found:
+        raise Unavailable("Fewer than three points of this curve have a supported prediction.")
+    return [v for v, _ in found], [r for _, r in found]
 
 
 def response(run, key, base=None, points=CURVE_POINTS):
@@ -285,6 +318,60 @@ def shape(x, y, output, log=False):
     late = v[-1] - np.interp(u[0] + 0.75 * (u[-1] - u[0]), u, v)
     early = np.interp(u[0] + 0.25 * (u[-1] - u[0]), u, v) - v[0]
     return {**facts, "kind": "rising" if change > 0 else "falling", "levels_off": bool(abs(late) < 0.1 * span), "starts_late": bool(abs(early) < 0.1 * span)}
+
+
+def turning_points(y, least):
+    """Inner maxima and minima of a curve: [(index, 'maximum' or 'minimum')]. The curve has to change by at least 'least' before and after each of them."""
+    found, low, high, direction = [], 0, 0, 0
+    for i, v in enumerate(y):
+        high, low = (i if v > y[high] else high), (i if v < y[low] else low)
+        if direction >= 0 and y[high] - v >= least:
+            if direction:
+                found.append((high, "maximum"))
+            direction, low = -1, i
+        elif direction <= 0 and v - y[low] >= least:
+            if direction:
+                found.append((low, "minimum"))
+            direction, high = 1, i
+    return found
+
+
+@dataclass
+class Effects:
+    """What one input does to one output under several conditions."""
+    table: pd.DataFrame             # one row for each condition
+    turns: list                     # of each condition: [{kind, x, value, before, after}], before and after: size of the change on both sides
+    apart: float                    # how far the curves are from parallel. Zero if the two inputs act independently
+    interval: tuple                 # all numbers refer to this part of the axis, which all conditions share
+    complete: bool                  # it is the whole range that was entered
+    typical_error: float
+
+    @property
+    def interaction(self):
+        """'none', 'weak' or 'clear', by comparison with the typical model error. Not a statistical test."""
+        return None if len(self.table) < 2 else "none" if self.apart < self.typical_error else "weak" if self.apart < 2 * self.typical_error else "clear"
+
+
+def effects(curves, output, log=False):
+    """Compare average curves of the same input. None if they share fewer than three points."""
+    Y, x = np.array([r.table(output).Mean for r in curves]), curves[0].x
+    shared = np.flatnonzero(np.isfinite(Y).all(0))
+    if len(shared) < 3:
+        return None
+    Y, x, error = Y[:, shared], x[shared], OUTPUT_BY_KEY[output].typical_error
+    rows, turns = [], []
+    for r, y in zip(curves, Y):
+        f, span = shape(x, y, output, log), float(np.ptp(y))
+        at = [] if f["kind"] == "flat" else turning_points(y, max(0.1 * span, 0.25 * error))
+        stops = [0, *(i for i, _ in at), len(y) - 1]
+        turns.append([{"kind": kind, "x": float(x[i]), "value": float(y[i]), "before": float(abs(y[i] - y[a])), "after": float(abs(y[b] - y[i]))} for (i, kind), a, b in zip(at, stops, stops[2:])])
+        change = y[-1] - y[0]
+        ends = r.Y[output][:, shared[[0, -1]]]
+        ends = ends[np.isfinite(ends).all(1)]
+        rows.append({"Start": y[0], "End": y[-1], "Change": change, "Percent": 100 * change / y[0] if y[0] > 5 * error else np.nan, "Lowest": y.min(), "Lowest_at": x[y.argmin()], "Highest": y.max(), "Highest_at": x[y.argmax()],
+                     "Span": span, "Flat": f["kind"] == "flat", "Levels_off": bool(f.get("levels_off")), "Starts_late": bool(f.get("starts_late")), "Share_rising": float((ends[:, 1] > ends[:, 0]).mean()) if len(ends) else np.nan, "Configurations": len(ends)})
+    apart = max((float(np.ptp(a - b)) for i, a in enumerate(Y) for b in Y[:i]), default=0.0)
+    return Effects(pd.DataFrame(rows), turns, apart, (float(x[0]), float(x[-1])), len(shared) == len(curves[0].x), error)
 
 
 def decomposition(a, b):

@@ -21,6 +21,7 @@ If a range leaves the trained ranges, a warning appears. Candidates beyond are e
 | Is a good cell rare in my ranges? | Distribution | Distance between the median and the best candidate |
 | Which input should I measure or control first? | Influence | The longest bar. The dark tick is the effect of the input alone; the rest needs other inputs. |
 | Does more of an input help or harm? | Influence, *Direction* | Colour of the dots on the right side |
+| Does this depend on a second input? | Influence, *Direction*, *Physical Response* | Three curves of the predicted output. Parallel: the inputs act separately. Different slopes: they have to be considered together. The sentence below the figure says which. |
 | What is the best thickness, and does it depend on the lifetime? | Response | Set **Compare at different values of**. A table lists the best value for each case. |
 | Do two inputs have to be chosen together? | Interactions | The map. The text says how much of the variation needs both. |
 | Which film is best? | Materials | The crossing points: below and above them a different film leads |

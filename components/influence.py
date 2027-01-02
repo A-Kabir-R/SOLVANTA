@@ -3,6 +3,7 @@ import numpy as np
 import streamlit as st
 
 from components import inspector, ui
+from components.dependence import dependence
 from src import analysis, charts, reference
 from src import influence as inf
 from src.configuration import from_inputs
@@ -62,20 +63,7 @@ def _shap(run, output):
         size = order.set_index("Input").loc[k].iloc[0]
         steady.append(f"{charts.short(k)}: changes {o.symbol} by {size:.{o.decimals}f} {o.error_unit} on average, " + ("high values help." if r > 0.5 else "high values hurt." if r < -0.5 else "without one steady direction."))
     ui.observations(steady)
-    st.markdown("**How does the contribution depend on the value of one input?**")
-    a, b = st.columns(2)
-    with a:
-        k = ui.choose(run, "Input", list(order.Input), "dependence_input", form=charts.short)
-    others = [None, *(q for q in order.Input if q != k)]
-    with b:
-        c = ui.choose(run, "Colour by", others, "dependence_color", form=lambda q: "No colour" if q is None else charts.short(q), index=min(1, len(others) - 1))
-    q = t[t.Input == k].reset_index(drop=True)
-    u = ui.units(run)
-    if c:
-        from src.parameters import BY_KEY
-        q["Other"] = BY_KEY[c].from_model(e.X[c].to_numpy(), u[c])
-    ui.figure(charts.dependence(q, k, u[k], output, c, u.get(c)), f"shap_{output}_{k}", f"SHAP value of {charts.short(k)} against its value",
-              "One dot for each candidate. Vertical spread at the same input value means that other inputs change the effect. If the colours are ordered in this spread, the second input is one of them.", q)
+    dependence(run, output)
 
 
 def _local(run, output):
